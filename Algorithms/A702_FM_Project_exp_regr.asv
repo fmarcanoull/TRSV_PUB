@@ -1,0 +1,11 @@
+function NORM = A702_FM_Project_exp_regr(c)
+global G_X  G_Y  W_Y; % axis, funcion, vector de pesos
+global G_SPECT_DATA;
+G_X = G_X(:);
+G_Y = G_Y(:);
+
+rg = c(1) * exp(-(G_SPECT_DATA.te *(1e-3) /c(2)) * G_X)+c(3); 
+%NORM = norm(W_Y.*(rg.^2 - G_Y.^2), 1)+ (1e200)*(c(1)<0);
+NORM = norm(rg - G_Y, 1)+ (1e200)*(c(1)<0);
+
+%figure(200), plot(real(G_Y),'b'); hold on; plot(real(rg),'r'); hold off;

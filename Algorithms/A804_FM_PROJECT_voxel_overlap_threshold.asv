@@ -1,0 +1,59 @@
+function [reliable,percentin,percentout,mcenter] = A804_FM_PROJECT_voxel_overlap_threshold(thr,pose,Tr,V,displ)
+
+reliable = false;
+percentin = 0; percentout = 1;
+if (nargin == 0); return; end;
+if (nargin < 2); displ = false; end; 
+if (abs(thr) > 1); return; end;
+
+
+        %%%%% CALCULO DE TRANSFORMACION H
+        %%%%% VER DIAGRAMA DE CAMBIO DE COORDENADAS, TESIS
+        VP = Tr \ V ; % Volumen en coordenadas de pegatina   
+        %H = [ pose.R pose.t ; 0 0 0 1] ; % Homografía c0 = Hc => inv(H)c0 = c; inverso en formula siguiente "/"
+        %TV = (Tr / H)/Tr; % transformación para aplicar a otro punto en coordenadas de atlas
+      
+N = 64;
+R= pose.R;
+[X,Y,Z] = meshgrid(0:N-1,0:N-1,0:N-1);
+M = [X(:) Y(:) Z(:)]/(N-1) + 0.5/N; % 0.5 = centro de voxel
+M = M + repmat(VP(1:3)',size(M,1),1);  %% PASO DEL GRID EN ORIGEN DE PEGATINA A LUGAR DEL VOLUMEN
+T = M*R ; % + repmat(transp(pose.t),size(M,1),1);
+mcenter =  T((N^3-N^2-N)/2,:);
+
+%M = M - repmat(VP(1:3)',size(M,1),1);
+%T = T - repmat(VP(1:3)',size(M,1),1);
+
+N2 = 3;
+[X2,Y2,Z2] = meshgrid(0:N2-1,0:N2-1,0:N2-1);
+M2 = [X2(:) Y2(:) Z2(:)]/(N2-1) + 0.5/N2; % 0.5 = centro de voxel
+M2 = M2 + repmat(VP(1:3)',size(M2,1),1);
+T2 = M2*R + repmat(transp(pose.t),size(M2,1),1); % + repmat([N2/64 N2/64 N2/64],size(M2,1),1);
+
+M2 = M2 - repmat(VP(1:3)',size(M2,1),1);
+T2 = T2 - repmat(VP(1:3)',size(M2,1),1);
+
+npointsout = length(union(find(sum((T>=1)')),find(sum((T<0)'))));
+npointtot = size(M,1);
+
+percentout = npointsout/npointtot;
+percentin = 1- percentout ;
+reliable = percentin >= thr;
+
+
+% Opcion de despliegue
+% El dibujo muestra que la rotación se hace en sentido horario excepto en
+% eje y
+if (displ)
+    P = [1 7 9 3 1 19 25 27 21 19 21 3 9 27 25 7]; 
+    for ix = 1:length(P)-1; 
+        line([M2(P(ix),1) M2(P(ix+1),1)],[M2(P(ix),2) M2(P(ix+1),2)],[M2(P(ix),3) M2(P(ix+1),3)]); 
+    end; 
+    view(45,45)
+
+    
+    for ix = 1:length(P)-1; 
+        line([T2(P(ix),1) T2(P(ix+1),1)],[T2(P(ix),2) T2(P(ix+1),2)],[T2(P(ix),3) T2(P(ix+1),3)],'Color',[1 0 0],'LineStyle',':'); 
+    end; 
+    view(45,45)
+end;

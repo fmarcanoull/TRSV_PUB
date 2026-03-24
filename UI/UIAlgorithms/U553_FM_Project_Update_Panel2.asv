@@ -1,0 +1,183 @@
+% Script: U553_FM_Project_Update_Panel2
+% Description: Updates panel #2     
+%           "A method for improving quality and temporal resolution of 
+%            short-echo time MRS spectra"
+% Author: Francisco J. Marcano Serrano
+% Date:   Ago 03, 2013
+% Remarks:  Structure of this function has to be synchronized with U554_FM_Project_Set_Components_Panel2
+function U553_FM_Project_Update_Panel2(varargin)
+global G_SPECT_DATA;
+global G_UI_COMPONENTS;
+global G_SPECT_DATA_TITLES;
+
+    pnl = 2;
+    rows = G_UI_COMPONENTS.axes.rows.coils.maxrows;
+    cols = G_UI_COMPONENTS.axes.cols.coils.maxcols;  
+
+    tim = 0.05; 
+    vis = 'off';
+    ixframes = 1;
+    %hld = false;
+    
+    if nargin > 0
+        if (~isempty(varargin{1})); ixframes = varargin{1}; end
+    end
+        
+    if nargin > 1
+        if (~isempty(varargin{2})); vis = varargin{2}; end
+    end
+    if nargin > 2
+        if (~isempty(varargin{3})); tim = varargin{3}; end
+    end
+ 
+%     if nargin > 3
+%         if (~isempty(varargin{4})); hld = true; end;
+%     end;
+
+    try
+        edithdl = G_UI_COMPONENTS.viewpanels.panel(pnl).controls.edit(1).handle ;
+    catch 
+        edithdl = [];
+    end
+
+    %%% Actualiza si hay datos
+    try
+         %% depende del masterpanel
+        gsw = get(G_UI_COMPONENTS.viewpanels.panel(G_UI_COMPONENTS.viewpanels.masterpanel).axes,'XGrid');      
+     
+        %%% Eliminado FM 2025.02.28
+        %%% WE = G_SPECT_DATA.weights; % Pesos ponderados de cada canal
+        
+%         for ix =1:length(WN)
+%         end;
+        
+        set(G_UI_COMPONENTS.viewpanels.panel(pnl).panel,'Visible',vis);
+        [G_SPECT_DATA.currentRange,lbl] = U555_FM_Project_Range_Params;
+
+        %%% CUIDADO CON ESTAS CONDICIONES
+        if (U597_FM_Project_Get_Current_Frame(pnl) >= ixframes(end)) 
+            U598_FM_Project_Set_Current_Frame(pnl,ixframes(1)); 
+        end
+        ixframes(1) = min(ixframes(1)+U597_FM_Project_Get_Current_Frame(pnl)-1,ixframes(end));
+        if (isempty(ixframes)); ixframes = U597_FM_Project_Get_Current_Frame(pnl); end
+        %%%        
+
+        [s,MMAX] = U556_FM_Project_Adapt_Signal('coils',ixframes);
+        %s = U556_FM_Project_Adapt_Signal(G_SPECT_DATA.signal_proc,G_SPECT_DATA.spectra_proc);
+        
+
+        G_UI_COMPONENTS.viewpanels.panel(pnl).YLim = [-MMAX-1 MMAX+1];
+        
+        ixf = 1;
+        for ixframe = ixframes(1):ixframes(end)
+            if (~G_UI_COMPONENTS.viewpanels.panel(pnl).runningFrames); break; end 
+            ik = 1;
+
+            if (G_UI_COMPONENTS.Adv.SpectrumOn) % Visualización de espectro modificado en opciones avanzadas
+                Modulation = U670_EvaluateModulation(ixframe,'frames');
+            end
+            
+            [az,el] = view;
+            axis_limits = axis;
+
+            opacidad = 1;
+            for ix = 1:rows
+                for iy = 1:cols         
+                  ax = G_UI_COMPONENTS.viewpanels.panel(pnl).axes(ik);
+            
+                  %s2 = s(:,ixf,ik);
+                  s2 = s(:,ixf,:);  %%% PRUEBA CON TODOS LOS CANALES EN UN SOLO PLOT
+                  
+                  if G_UI_COMPONENTS.viewpanels.panel(G_UI_COMPONENTS.viewpanels.masterpanel).showDenoised
+                    clr = G_UI_COMPONENTS.colors.foreground.emphasisDen;
+                  else
+                    clr = G_UI_COMPONENTS.colors.foreground.plotline;
+                  end
+
+                 %if hld; hold on; end;                
+
+                 sz = size(s2);
+                 if (length(sz) > 2) %%% Evitar los singleton cuando se ponen todos los canales en el mismo plot 
+                     s2 = squeeze(s2);
+                     sz = size(s2);
+                 end
+
+                 if (sz(2) > 1) % Multibobina
+                    factorSeparacion = 2;
+                    factorVisualDeSuma = factorSeparacion/16;
+                    ssuma = sum(s2,2) * factorVisualDeSuma;
+                    if (G_SPECT_DATA.isMEGAPRESS)
+                        combData = G_SPECT_DATA.spectra_proc(end:-1:1,ixf); %%% Por qué no está adapatado para visualizar???
+                        combData = max(abs(ssuma(:)))*combData/max(abs(combData(:)));
+                    end
+                    ss2 = [s2 ssuma ];    
+                    ssz = size(ss2);
+                    sr2 = s2(G_SPECT_DATA.pnt_roi_range(1):G_SPECT_DATA.pnt_roi_range(2),:); 
+                    M = 1.1*max(real(sr2(:)));
+                    alturaGrafico = M; %(Caso de una señal de una sola bobina)
+                    C = linspace(0,ssz(2),ssz(2));
+                    alturaGrafico = (alturaGrafico*ssz(end))*factorSeparacion;
+                    ss2 = ss2 + repmat(C*M*factorSeparacion,ssz(1),1); %%% separar en vertical las líneas
+                 else
+                    ss2 = s2;
+                    M = max(real(s2(:)));
+                    alturaGrafico = M; 
+                 end
+
+if (G_SPECT_DATA.isMEGAPRESS)
+end
+                 hp = plot3(ax,G_SPECT_DATA.currentRange,real(ss2),imag(ss2),...
+                      'Color',[clr opacidad]);
+                 set (hp,'Tag','FM_Project_Line');
+
+                 if (G_UI_COMPONENTS.Adv.SpectrumOn) % Visualización de espectro modificado en opciones avanzadas
+                      hold (ax,'on');
+                      plot3(ax,G_SPECT_DATA.currentRange,real(Modulation*G_UI_COMPONENTS.Adv.MetSpectrum + ss2),imag(Modulation*G_UI_COMPONENTS.Adv.MetSpectrum + ss2),...
+                         'Color',G_UI_COMPONENTS.colors.foreground.plotAdvSpectrum); 
+                      hold (ax,'off');
+                 end
+
+                  %  '  ' G_SPECT_DATA_TITLES.WE num2str(WE(ik))
+                  text(0.99,0.1,[G_SPECT_DATA_TITLES.FR num2str(ixframe)],'Units','normalized','Color',G_SPECT_DATA_TITLES.COLOR,'FontSize',G_SPECT_DATA_TITLES.FONT_SIZE,'HorizontalAlignment','right','Parent',ax);
+                  if (rows + cols) > 2  %% Más de un subplot
+                      title(ax,[G_SPECT_DATA_TITLES.CHANNEL num2str(ik)],'Color',G_UI_COMPONENTS.colors.foreground.axestitles);
+                  else %%% un solo plot
+                      if (sz(2) > 1) %% Multibobina
+                        title(ax,[int2str(sz(2)) ' ' strtrim(G_SPECT_DATA_TITLES.CHANNEL) 's + scaled sum' ],'Color',G_UI_COMPONENTS.colors.foreground.axestitles);                      
+                      else %% Una bobina
+                        title(ax,[int2str(sz(2)) ' ' strtrim(G_SPECT_DATA_TITLES.CHANNEL) ' + scaled sum' ],'Color',G_UI_COMPONENTS.colors.foreground.axestitles);                      
+                      end
+                  end
+
+                  xlabel(ax,lbl); 
+                  
+                  ylim(ax,alturaGrafico*[-0.1 1.25]);
+
+
+                  %if hld; hold off; end;                
+
+                  ik = ik+1;
+                end
+            end
+            ixf = ixf + 1;
+            U598_FM_Project_Set_Current_Frame(pnl,ixframe);
+            if (~isempty(edithdl))
+                set(edithdl,'String',num2str(ixframe));
+            end
+            U537_FM_Project_Standard_View;
+                 
+            view(az,el);
+            axis(axis_limits);
+
+            U544_FM_Project_Signal_Change_Indicator(pnl);
+            U550_FM_Project_Set_Grid(gsw);
+            pause (tim);
+        end
+        %% Si termina sin haber presionado pausa, se pone en false y se
+        %% adecua la vista.
+        G_UI_COMPONENTS.viewpanels.panel(pnl).runningFrames = false;
+    catch e  
+        fprintf('Error %s (L #%d): %s\n',e.stack(1).file,e.stack(1).line,e.message);
+        throw(e);
+    end           
+    

@@ -1,0 +1,184 @@
+% Script: U2024_617_FM_Project_Update_Panel6
+% Description: Updates panel #6     
+%           "A method for improving quality and temporal resolution of 
+%            short-echo time MRS spectra"
+% Author: Francisco J. Marcano Serrano
+% Date:  Sep 26, 2013
+% Remarks: 
+function U2024_617_FM_Project_Update_Panel6(varargin)
+global G_SPECT_DATA;
+global G_UI_COMPONENTS;
+global G_SPECT_DATA_TITLES;
+
+    pnl = 6;
+    vis = 'off';
+
+    if isempty(G_SPECT_DATA); return ; end
+
+    if nargin > 0
+        if (~isempty(varargin{1})); vis = varargin{1}; end
+    end
+    
+    if (~G_UI_COMPONENTS.viewpanels.panel(pnl).runningChannels); return; end; 
+
+    edithdl = [];
+    try
+        if ishandle(G_UI_COMPONENTS.viewpanels.panel(pnl).controls.edit(1).handle )
+            edithdl = G_UI_COMPONENTS.viewpanels.panel(pnl).controls.edit(1).handle ;
+        end;
+    catch %#ok
+
+    end
+
+    try
+         %% depende del masterpanel
+        gsw = get(G_UI_COMPONENTS.viewpanels.panel(G_UI_COMPONENTS.viewpanels.masterpanel).axes,'XGrid');      
+        set(G_UI_COMPONENTS.viewpanels.panel(pnl).panel,'Visible',vis);
+        ax = G_UI_COMPONENTS.viewpanels.panel(pnl).axes;
+        cla(ax);
+
+        if (G_SPECT_DATA.isMEGAPRESS)
+            L = length(G_SPECT_DATA.MEGAPRESSFitArray);
+
+            if L > 0
+                metabolitos={'GABA','Glx'};
+                colorBarra = {[0.2 0.4 0.4],[0.4 0.2 0.4]};
+                colorBarraError = {'g','r'};
+                leyendaMetabolitos = {'GABA+','Glx'};
+                graficoMetabolito (ax,metabolitos,colorBarra,colorBarraError,leyendaMetabolitos);
+                lgd = legend(ax,leyendaMetabolitos,"AutoUpdate","on","Color",'k',"TextColor",'y','ItemHitFcn',@myItemHitCallback);
+                tt = title(ax,'Conc / Cr','ButtonDownFcn',@myButtonDownCallback,'Color','y','Editing','off');
+            end
+        end
+    catch e    
+
+    end           
+end
+
+function myButtonDownCallback(hSrc,eventData)
+    global G_UI_COMPONENTS;
+    pnl = 6;    
+    ax = G_UI_COMPONENTS.viewpanels.panel(pnl).axes;
+
+    switch (eventData.Source.String)
+        case 'Conc / Cr'
+            tt = title(ax,'Conc / H2O','ButtonDownFcn',@myButtonDownCallback,'Color','y','Editing','off');
+        case 'Conc / H2O'
+            tt = title(ax,'Conc / Cr','ButtonDownFcn',@myButtonDownCallback,'Color','y','Editing','off');
+    end
+end
+
+function myItemHitCallback(hSrc,eventData)
+% This is the default function that executes when you click an item in the
+% legend. When you double-click a legend label, by default this function
+% initiates interactive text editing.
+% 
+% To customize the response when you click a legend item, create a new
+% function with the behavior you want. Then, set the ItemHitFcn property of
+% the legend to the name of that new function. For example:
+% 
+%    lgd = legend; 
+%    lgd.ItemHitFcn = @customfunction
+%
+% Editing this defaultItemHitCallback function is not recommended. If you
+% want to change the behavior, create a new function instead. This default
+% function is intended for internal use only and is subject to change at
+% any time without warning.
+
+    % initiate interactive text editing when double-clicking over a legend label.
+    if strcmp(eventData.SelectionType, 'open') && strcmp(eventData.Region,'label')
+        startLabelEditing(hSrc,eventData.Peer);
+    end
+
+    switch (eventData.Peer.DisplayName)
+        case 'GABA+'
+            cambiarVisibilidad(eventData);
+        case 'Glx'
+            cambiarVisibilidad(eventData);
+    end
+
+
+
+end
+
+function cambiarVisibilidad(eventData)
+    switch eventData.Peer.Visible
+    case 'on'
+        eventData.Peer.Visible = 'off';
+    case 'off' 
+        eventData.Peer.Visible = 'on';
+    end
+    set(findobj('Tag',eventData.Peer.DisplayName),'Visible',eventData.Peer.Visible);
+end
+    
+function graficoMetabolito (ax,metabolitos,colorBarra,colorBarraError,leyendaMetabolitos)
+    global G_SPECT_DATA;
+    L = length(G_SPECT_DATA.MEGAPRESSFitArray);
+    if L == 0
+        return;
+    end
+    NM = size(metabolitos,2);
+    
+    P = zeros(L,NM);
+    
+    err_percent = zeros(L,NM);
+    SNR = zeros(L,NM);
+
+    switch (ax.Title)
+        case ''
+    end
+
+    for ix = 1:L
+        M = G_SPECT_DATA.MEGAPRESSFitArray(ix);
+        vox = M.p.vox(1);
+        for imx = 1:NM
+            P(ix,imx) = M.out.(vox{1}).(metabolitos{imx}).ConcCr;
+            err_percent(ix,imx) = M.out.(vox{1}).(metabolitos{imx}).FitError_Cr;
+            SNR(ix,imx) = M.out.(vox{1}).(metabolitos{imx}).SNR;
+        end
+    end
+    %h_bar = bar (ax,P,'Facecolor',[0.2 0.4 0.4]);
+    cla(ax);
+    hold(ax,'on');
+    h_bar = bar (ax,P,1.0); % (ax,P,'Facecolor',colorBarra{imx});
+    numeroGrupos = size(P, 1);
+    numeroBarras = size(P, 2);
+    anchoGrupo = min(0.8, numeroBarras/(numeroBarras + 1.5));
+    for imx = 1:numeroBarras
+
+        h_bar(imx).FaceColor='flat';
+        h_bar(imx).CData = colorBarra{imx};
+
+        posX = (1:numeroGrupos) - anchoGrupo/2 + (2*imx-1) * anchoGrupo / (2*numeroBarras);
+        h_errorbar = errorbar(ax,posX, P(:,imx), P(:,imx).*err_percent(:,imx)/100.0,'vertical','LineStyle','none','Color',colorBarraError{imx},'Tag',leyendaMetabolitos{imx});
+        t1 = text(ax,posX,h_bar(imx).YEndPoints,string(P(:,imx)),'HorizontalAlignment','left','VerticalAlignment','bottom','Color','y','Tag',leyendaMetabolitos{imx});                
+        t2 = text(ax,posX,h_bar(imx).YEndPoints + h_errorbar.YPositiveDelta ,string(round(err_percent(:,imx),2))+'%','HorizontalAlignment','left','VerticalAlignment','bottom','Color','g','Tag',leyendaMetabolitos{imx});                
+        t3 = text(ax,posX,P(:,imx)/2.0,'SNR: '+ string(round(SNR(:,imx),2)),'HorizontalAlignment','center','VerticalAlignment','bottom','Color','w','Tag',leyendaMetabolitos{imx});                
+        for itx = 1:length(t1)
+            t1(itx).Rotation = 45;
+        end
+        for itx = 1:length(t2)
+            t2(itx).Rotation = 45;
+        end
+        for itx = 1:length(t3)
+            t3(itx).Rotation = 90;
+        end
+    end
+
+
+    hold(ax,'off');
+    set(ax,'ZLimMode','auto');      
+    set(ax,'YLimMode','auto');      
+    set(ax,'XLimMode','auto');            
+    set(ax,'ZTickMode','auto');      
+    set(ax,'YTickMode','auto');      
+    set(ax,'XTickMode','auto');            
+    set(ax,'ZDir','normal');
+    set(ax,'YDir','normal');
+    set(ax,'XDir','normal');
+    set(ax,'FontSize',12);
+    xlabel('Blocks');
+    ylabel('Metab/Cr');
+end             
+ 
+        

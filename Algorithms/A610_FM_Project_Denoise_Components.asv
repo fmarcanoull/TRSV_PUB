@@ -1,0 +1,105 @@
+function A610_FM_Project_Denoise_Components(sw)
+global G_SPECT_DATA;
+
+
+switch sw
+    case 'channelframes'
+    otherwise 
+        return;
+end;
+
+level = G_SPECT_DATA.denoiseLevel;
+
+sz = size(G_SPECT_DATA.signal_proc);
+
+
+ncomp = size(G_SPECT_DATA.X,1);
+ncoils = sz(3);
+nframes = sz(2);
+npoints = sz(1);
+
+G_LS = zeros(sz(1)*sz(2),ncomp,ncoils);
+G_NLS = zeros(sz(1)*sz(2),ncomp,ncoils);
+
+MM = zeros(nframes,ncomp,ncoils);
+
+for comp = 1:ncomp
+    D = G_SPECT_DATA.X; 
+    if (comp > 1)
+        D(1:(comp-1),:) = 0;
+    end
+
+    D((comp+1):end,:) = 0;
+    S = G_SPECT_DATA.A * D; 
+    
+    for coil = 1:ncoils  
+        S2 = transp(S(coil:ncoils:end,:));
+        S2 = transp(fftshift(fft(S2,[],1),1)); 
+
+        NS = transp(S2); 
+        MM(:,comp,coil) = transp(abs(max(NS)));
+        NS = NS ./ repmat(transp(squeeze(MM(:,comp,coil))),[sz(1),1]);
+        LS = transp(S2); 
+
+        G_LS(:,comp,coil) = LS(:);
+        G_NLS(:,comp,coil) = NS(:);
+    end;
+end;
+
+ clear D S NS LS 
+
+%% Se hace no vectorizado para ahorrar algo de memoria
+RX = zeros(size(G_SPECT_DATA.X));
+PSA = pinv(G_SPECT_DATA.A);
+for comp = 1:ncomp
+    NLS = squeeze(G_NLS(:,comp,:));
+    DG_NLS = NLS;
+%     %%% Wiener
+%     for coil = 1:ncoils
+%         MR = max(real(NLS(:)))/1000;
+%         MI = max(imag(NLS(:)))/1000;
+%         SR = wiener2(reshape(real(repmat(NLS(:,coil),[1 3])),[npoints,nframes*3]),[5 5],MR); 
+%         SI = wiener2(reshape(imag(repmat(NLS(:,coil),[1 3])),[npoints,nframes*3]),[5 5],MI); 
+%         DG_NLS(:,coil) = complex(reshape(SR(:,(nframes+1):(2*nframes)),[npoints * nframes 1]),reshape(SI(:,(nframes+1):(2*nframes)),[npoints * nframes 1]));
+%     end;
+    
+%     %%%% Wavelet
+%     dec = mdwtdec('c',DG_NLS,level,'sym8');
+%     thr = mswden('thr',dec,'sqtwolog','mln');
+%     DG_NLS = mswden('den',dec,'man_thr',thr,'s',true);
+%     %DG_NLS = mswden('den',dec,'sqtwolog','mln');
+%     %%%%%%%%%%%%%%%
+
+%       Spline
+%      for coil = 1:ncoils
+%           L = length(NLS(:,coil));
+%           %SR = csaps(1:L,NLS(:,coil),1e-1,1:L);
+%           %SI = wiener2(reshape(imag(repmat(NLS(:,coil),[1 3])),[npoints,nframes*3]),[5 5],MI); 
+%           %DG_NLS(:,coil) = complex(reshape(SR(:,(nframes+1):(2*nframes)),[npoints * nframes 1]),reshape(SI(:,(nframes+1):(2*nframes)),[npoints * nframes 1]));
+%           DG_NLS(:,coil) = csaps(1:L,NLS(:,coil),1e-1,1:L);
+%      end;
+%     
+     
+     
+     for coil = 1:ncoils
+          L = length(NLS(:,coil));
+          %SR = csaps(1:L,NLS(:,coil),1e-1,1:L);
+          %SI = wiener2(reshape(imag(repmat(NLS(:,coil),[1 3])),[npoints,nframes*3]),[5 5],MI); 
+          %DG_NLS(:,coil) = complex(reshape(SR(:,(nframes+1):(2*nframes)),[npoints * nframes 1]),reshape(SI(:,(nframes+1):(2*nframes)),[npoints * nframes 1]));
+          DG = interp1(1:L,NLS(:,coil),1:0.25:L);
+          DG(DG < max(DG(:))*0.5) = 0;
+          DG = DG(
+          DG_NLS(:,coil) = DG;
+     end;
+    
+
+    
+    DG_NLS = reshape(DG_NLS,[sz(1) sz(2) sz(3)]);
+    DG_NLS = DG_NLS .* repmat(permute(MM(:,comp,:),[2 1 3]),[sz(1),1,1]);
+    
+    DG_NLS = transp(reshape(permute(DG_NLS,[1 3 2]),[sz(1) sz(2) * sz(3)]));
+    
+    KK = PSA * DG_NLS;
+    RX(comp,:) = KK(comp,:);        
+end;
+G_SPECT_DATA.X = transp(ifft(ifftshift(transp(RX),1),[],1));

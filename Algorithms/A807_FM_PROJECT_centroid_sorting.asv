@@ -1,0 +1,15 @@
+function [ordc = A807_FM_PROJECT_centroid_sorting(centroids0)
+% Script: A806_FM_PROJECT_getCentroids
+% Description: Centroid sorting 
+%           "A method for improving quality and temporal resolution of 
+%            short-echo time MRS spectra"
+% Author: Francisco J. Marcano Serrano
+% Date:  2014-06-14  
+        [v,~] = eig(cov(centroids0));
+        rot =  atan2(v(1,2),v(2,2));
+        T = makehgtform('zrotate',rot); T=T(1:2,1:2);
+        tc = centroids0 * T;
+        [~,ixorc] = sort(tc,1);
+        ordc = centroids0(ixorc(:,1),:);
+  
+        

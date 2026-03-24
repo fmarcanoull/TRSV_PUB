@@ -1,0 +1,47 @@
+% Script: A606_FM_Project_Set_Deflated_Components
+% Description: Sets G_SPECT_DATA with deflated components
+%           "A method for improving quality and temporal resolution of 
+%            short-echo time MRS spectra"
+% Author: Francisco J. Marcano Serrano
+% Date:   Sep 17, 2013
+function A606_FM_Project_Set_Deflated_Components(varargin)
+global G_SPECT_DATA;
+
+ncomponents  = varargin{1};
+sw = varargin{2};
+if nargin > 2
+    sz = varargin{3};
+else
+    sz = size(G_SPECT_DATA.signal_proc); 
+end;
+
+switch sw
+    case 'intercoils' % SOBI #1
+        D = zeros(size(G_SPECT_DATA.X));
+        G_SPECT_DATA.signal_component_deflated = zeros([sz(1) sz(2) ncomponents]);
+        for ix = 1:ncomponents
+            D(ix,:) = ones(size(D(ix,:)));
+            G_SPECT_DATA.signal_component_deflated(:,:,ix) = reshape(transp(sum(G_SPECT_DATA.A * (G_SPECT_DATA.X .* D))),[sz(1) sz(2)]); 
+            D(ix,:) = zeros(size(D(ix,:)));
+        end;
+        G_SPECT_DATA.spectra_component_deflated = fftshift(fft(G_SPECT_DATA.signal_component_deflated,[],1),1);
+    case 'channelframes' %% channel-frames deflated (SOBI #2)
+        D = zeros(size(G_SPECT_DATA.X));
+        G_SPECT_DATA.signal_component_deflated = zeros([sz(1) sz(2) ncomponents]);
+        for ix = 1:ncomponents
+            D(ix,:) = ones(size(D(ix,:)));
+            	(:,:,ix) = squeeze(sum(permute(reshape(transp(G_SPECT_DATA.A * (G_SPECT_DATA.X .* D)),[sz(1) sz(3) sz(2)]),[2 1 3]))); 
+            D(ix,:) = zeros(size(D(ix,:)));
+        end;
+        G_SPECT_DATA.spectra_component_deflated = fftshift(fft(G_SPECT_DATA.signal_component_deflated,[],1),1); 
+    case 'frames'
+        D = zeros(size(G_SPECT_DATA.X));
+        G_SPECT_DATA.signal_component_deflated = zeros([sz(1) sz(2) ncomponents]);
+        for ix = 1:ncomponents
+            D(ix,:) = ones(size(D(ix,:)));
+            G_SPECT_DATA.signal_component_deflated(:,:,ix) = reshape(transp(squeeze(sum(transp(reshape(permute(reshape(transp(G_SPECT_DATA.A * (G_SPECT_DATA.X .* D)),[sz(1) sz(3) sz(2)]),[1 3 2]),[sz(1) * sz(2) sz(3)]))))),[sz(1) sz(2)]); 
+            D(ix,:) = zeros(size(D(ix,:)));
+        end;
+        G_SPECT_DATA.spectra_component_deflated = fftshift(fft(G_SPECT_DATA.signal_component_deflated,[],1),1); 
+        
+end;

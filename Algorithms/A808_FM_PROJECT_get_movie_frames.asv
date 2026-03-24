@@ -1,0 +1,87 @@
+% 
+% physpath= 'C:\home\fmarcano\NMR\MRS\PFile\ExperimentData\Data\sesion_20140718\';
+% moviepath = [physpath 'edith_easycap movies\'];
+% recordnumber = 4;        % target record in the experiment 
+% pulsechannel = 3;       % target channel in the record
+% thresholdfactor = 8/9;  % any peak higher than 8/9 of a calculated maximum is a pulse
+% framerate = 30;         % frames per second 
+% videoColorChannels = 3; % RGB
+% framedelay = -10;       % 10 frames == 333 msecs
+% VER SEGUIMIENTODEPATRON_NUEVA_VERSION EN TESIS PROYECTO MATLAYFIGURAS
+function A808_FM_PROJECT_get_movie_frames(varargin)
+
+
+[physfilename, physpathname] =  uigetfile({'*.mat;*.Mat;*.MAT','All mat Files';...
+          '*.*','All Files' },'Mat File',...
+          physpath);
+
+[filename, pathname] =  uigetfile({'*.wmv;*.avi;*.mpg','All Video Files';...
+          '*.*','All Files' },'Video File',...
+          moviepath);
+      
+
+if isscalar(physfilename) || isscalar(filename)
+    if (physfilename == 0) || (filename == 0); return; end;
+end;
+
+[~, fname, ext, versn] = fileparts(filename);
+
+disp ('Please, wait few minutes...');
+mov = mmreader([pathname filename]);
+load([physpathname,physfilename],'data','datastart','dataend','samplerate');
+
+minpeakdistance = floor(samplerate(pulsechannel,recordnumber)/4);
+datapulses = data(datastart(pulsechannel,recordnumber):dataend(pulsechannel,recordnumber));
+maxdata = max(datapulses); maxdata = maxdata(1);
+thresholddata = maxdata * thresholdfactor;
+
+datapulsesix =  find(datapulses >= thresholddata); 
+%datapulsesix = findpeaks(D,'threshold',thresholddata,'minpeakdistance',minpeakdistance);
+peaklist = [];
+MM = -inf;
+MMix = 1;
+cix = datapulsesix(1);
+
+for ix = 1:length(datapulsesix)    
+    if (datapulsesix(ix) > (cix + minpeakdistance))
+        MMix = MMix+1;
+        MM = -inf;
+    end;
+    if(datapulses(datapulsesix(ix)) > MM)
+        peaklist(MMix) = datapulsesix(ix);
+        MM = datapulses(peaklist(MMix));
+    end;
+    cix = datapulsesix(ix);
+end;
+
+frameix = ceil(peaklist*framerate / samplerate(pulsechannel,recordnumber));
+
+fprintf('Num. of pulses = %d\n',length(peaklist));
+
+switch ext
+    case '.wmv'
+        lastFrame = read(mov,inf);
+    otherwise
+
+end;
+
+nFrames = mov.NumberOfFrames;
+H = mov.Height;
+W = mov.Width;
+
+% Preallocate movie structure.
+smov(1:nFrames) = ...
+    struct('cdata', zeros(H, W, videoColorChannels, 'uint8'),...
+           'colormap', []);
+
+NN = length(frameix);
+
+
+tmov = read(mov);
+
+frames = squeeze(tmov(:,:,2,frameix+framedelay)); %% un solo canal, los demas son redundantes e iguales
+
+save([pathname fname '_c.mat'],'frames');
+disp ('Done.');
+
+%figure, for ix = 1:340; imshow(frames(:,:,ix)); pause(0.1); end;

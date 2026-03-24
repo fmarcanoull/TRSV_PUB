@@ -1,0 +1,13 @@
+function A = A713_FM_Project_PhaseUnwrapSmooth(Ain,sz,PHF)
+    phs2 = angle(Ain);
+    %%%%ncomp x nframes x ncoils
+    phs2 = permute(reshape(phs2,[sz(3) sz(2)  size(phs2,2)]),[3 2 1]);
+    
+    phs2 = unwrap(phs2*PHF,pi,2);
+    %phs2 = unwrap(phs2,pi,3);
+    phs2 = A712_FM_Project_SmoothPhase(phs2,0.5);
+    
+    phs2 = reshape(permute(phs2,[3 2 1]), [sz(3)*sz(2) size(phs2,1)]);
+    
+    A = abs(Ain).*exp(1i*phs2);
+

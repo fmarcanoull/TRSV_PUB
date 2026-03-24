@@ -1,0 +1,9 @@
+function[Mout,varargout] = A711_FM_Project_winsor(Minp,range)
+Y = prctile(Minp,range);
+low = Minp < Y(1); 
+hi = Minp > Y(2); 
+mmin = min(Minp(~low));
+mmax = max(Minp(~hi));
+Mout = Minp;
+Mout(low) = mmin;
+Mout(hi) = mmax;

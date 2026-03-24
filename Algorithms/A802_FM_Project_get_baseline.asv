@@ -1,0 +1,56 @@
+% Script: A802_FM_Project_get_baseline
+% Description: Calculo linea Base
+%           "A method for improving quality and temporal resolution of 
+%            short-echo time MRS spectra"
+% Author: Francisco J. Marcano Serrano
+% Date:   aug 22, 2013
+function baseline = A802_FM_Project_get_baseline(varargin)
+
+    signal = varargin{1};
+    downsampling = varargin{2};
+    minpeakdistance  = varargin{3};
+    method = 'interp';
+    
+    if nargin > 3
+        method = varargin{4};
+    end
+    if nargin > 4
+        roi = varargin{5};
+    end
+        %submuestreo
+    S2 = signal(1:downsampling:end);
+
+    %Calculo de minimos (señal submuestreada invertida)
+    [PP2,lo2] = findpeaks(-S2,'minpeakdistance',minpeakdistance);
+    lo2 = (lo2-1)* downsampling + 1;
+    PM = -PP2;
+    LL = length(signal);
+
+    %ajustando los minimos, hay cierto error cuando se revierte el muestreo
+    d2 = floor(downsampling/2);
+    for ix=1:length(PM)
+        L1 = max([1 lo2(ix)-d2]);
+        L2 = min([lo2(ix)+d2 LL]);
+        [PM(ix),II] = min ([PM(ix) signal(L1:L2)]);
+        lo2(ix) = II + L1 - 1;
+    end;
+
+    % se añaden los bordes como mínimos locales
+    PM = [signal(1) PM signal(end)];
+    switch method
+        case 'interp'
+            baseline = interp1([0 lo2 LL] ,PM,0:LL-1,'cubic');
+        otherwise
+            %%%%% Se necesita implementar una linea base que tome en cuenta
+            %%%%% los picos invertidos. Esto se podría hacer si se toma
+            %%%%% en cuenta la fase del espectro, o si se modifica
+            %%%%% directamente la señal en el dominio del tiempo
+            %%%%% (esto ultimo es hipotesis). Ver 2010 - Osorio-García M.
+            %%%%% et al - Quantification_improvements_of_1h_mrs_signals
+            %%%%% para sugerencias en calculo de linea base.
+            
+            baseline = interp1([0 lo2 LL] ,PM,0:LL-1,'cubic');
+
+    end;        
+    baseline(
+end

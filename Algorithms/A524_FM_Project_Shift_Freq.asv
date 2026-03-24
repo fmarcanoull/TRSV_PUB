@@ -1,0 +1,8 @@
+function w = A524_FM_Project_Shift_Freq(w,dc_index)
+    sz = size(w);
+    np = sz(1);
+    sz(1) = 1;
+    R = repmat(transp(0:(np-1)), sz); % col vect
+    ref1 = exp(-1j *  R/(np-1) * 2.0 * pi() * dc_index);
+    w = w.*ref1;
+    

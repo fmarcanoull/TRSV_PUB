@@ -1,0 +1,36 @@
+% Script: A806_FM_PROJECT_getCentroids
+% Description: Calculo de centroides 
+%           "A method for improving quality and temporal resolution of 
+%            short-echo time MRS spectra"
+% Author: Francisco J. Marcano Serrano
+% Date:  2014-06-14 
+% Observacion: funciona para patrón de puntos específico del método TRSV
+%function [centroids,im,im2] = A806_FM_PROJECT_getCentroids(mov,k)
+function [centroids,im,im2,pix_radius] = A806_FM_PROJECT_getCentroids(im)
+    %im = rgb2gray(mov(k).cdata);
+    pix_radius = 1;
+    im = imadjust(im);
+
+    L = graythresh(im);
+    A = im2bw(im,L*0.8); 
+    im2 = imfill(A,'holes') - A; 
+    im2 = imfill(im2,'holes');
+    se = strel('disk',5);
+    im2 = imerode(im2,se);
+    se = strel('disk',12);
+    im2 = imdilate(im2,se);
+    im2 = im2bw(im2); 
+    XX = uint16(im) .* uint16(im2); C = im2bw(XX,0.0015);
+    im2 = im2bw(imfill(C,'holes')-C);   
+    
+    %%% refinado
+    se = strel('disk',5);
+    im2 = imerode(im2,se);
+    
+    s  = regionprops(im2, 'Centroid','Area');   
+    centroids = cat(1, s.Centroid);
+    A = cat(1,s.Area);
+    mA = median(A);
+    centroids = centroids( A >= 0.8* mA,: );
+    
+end

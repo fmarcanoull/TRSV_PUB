@@ -1,0 +1,79 @@
+% Script: U531_FM_Project_Process_Spectra
+% Description: Process fid according to standard SAGE processing   
+%           "A method for improving quality and temporal resolution of 
+%            short-echo time MRS spectra"
+% Author: Francisco J. Marcano Serrano
+% Date:   Ago 28, 2013
+% Remarks:  G_SPECT_DATA.signal_proc: size X frames X coils 
+function U531_FM_Project_Process_Spectra
+global G_SPECT_DATA;
+global G_UI_COMPONENTS;
+   
+    try
+        % filter parameter.
+        fwidth = 20.0; 
+
+        if (~G_SPECT_DATA.isMEGAPRESS)
+            G_SPECT_DATA.signal_proc  = reshape(G_SPECT_DATA.sout(:),...
+                G_SPECT_DATA.rh_frame_size,G_SPECT_DATA.total_frames_per_coil,...
+                G_SPECT_DATA.num_channels);
+            % 
+            %  Comentado. Se devuelve ahora desde el parser. 
+            %  G_SPECT_DATA.water_signals =  G_SPECT_DATA.signal_proc(:,(G_SPECT_DATA.zero_frame+1):(G_SPECT_DATA.water_frames+1),:);
+            %%%% delete lead zero and water frames
+               %% FM Modificacion Agosto-6-2014, registro separado de señales
+               %% de agua
+            G_SPECT_DATA.signal_proc =  G_SPECT_DATA.signal_proc(:,(G_SPECT_DATA.water_frames+G_SPECT_DATA.zero_frame+1):end,:);
+
+        %% FM Modificacion Agosto-6-2014, procesamiento de señales de agua.
+        G_SPECT_DATA.water_signals =  A604_FM_Project_Filter_PSignal_NW(G_SPECT_DATA.water_signals,fwidth,false);      
+
+        [G_SPECT_DATA.signal_proc, G_SPECT_DATA.weights, G_SPECT_DATA.MeanWeightbyframe] = A604_FM_Project_Filter_PSignal_NW(G_SPECT_DATA.signal_proc,fwidth,G_UI_COMPONENTS.WATER_SUPPRESSION);
+
+        sz = size(G_SPECT_DATA.signal_proc );
+        G_SPECT_DATA.normal_weights = G_SPECT_DATA.weights/mean(G_SPECT_DATA.weights); % >1 mas pesados (menos ruidosos) , <1 menos pesados (mas ruidosos)
+        G_SPECT_DATA.normal_weights = permute(reshape(G_SPECT_DATA.normal_weights,[size(G_SPECT_DATA.normal_weights,2) 1 1]),[3 2 1]);
+        G_SPECT_DATA.normal_weights = repmat(G_SPECT_DATA.normal_weights,[sz(1) sz(2) 1]);
+        else
+            FS = G_SPECT_DATA.rh_frame_size;
+            switch (G_SPECT_DATA.MEGAPRESSDisplayStatus)
+% %                 %%% Este código comentado sirve solo cuando se tienen los canales refasados, cosa que no pasa en la lectura y procesamiento de GERead, donde lo refasado es la suma de los canales, no los canales en sí.                
+% %                 case {G_UI_COMPONENTS.MEGAPRESSDisplayStatusValues{1},G_UI_COMPONENTS.MEGAPRESSDisplayStatusValues{4}} % OFF, OFF zero filled
+% %                     G_SPECT_DATA.signal_proc  = G_SPECT_DATA.MEGAPRESSCoilData(:,find( G_SPECT_DATA.MEGAPRESSOnOffFrames == 0),:);
+% %                 case {G_UI_COMPONENTS.MEGAPRESSDisplayStatusValues{2},G_UI_COMPONENTS.MEGAPRESSDisplayStatusValues{5}} % ON, ON zero filled
+% %                     G_SPECT_DATA.signal_proc  = G_SPECT_DATA.MEGAPRESSCoilData(:,find( G_SPECT_DATA.MEGAPRESSOnOffFrames == 1),:);
+% %                 case {G_UI_COMPONENTS.MEGAPRESSDisplayStatusValues{3},G_UI_COMPONENTS.MEGAPRESSDisplayStatusValues{6}} % DIFF, DIFF zero filled
+% %                     G_SPECT_DATA.signal_proc  = G_SPECT_DATA.MEGAPRESSCoilData(:,find( G_SPECT_DATA.MEGAPRESSOnOffFrames == 1),:) - G_SPECT_DATA.MEGAPRESSCoilData(:,find( G_SPECT_DATA.MEGAPRESSOnOffFrames == 0),:);   
+                %%% Este código trabaja con la combinación de los canales
+                %%% ya refasada
+                case {G_UI_COMPONENTS.MEGAPRESSDisplayStatusValues{1},G_UI_COMPONENTS.MEGAPRESSDisplayStatusValues{4}} % OFF, OFF zero filled
+                    G_SPECT_DATA.signal_proc  = reshape(G_SPECT_DATA.sout(:,find( G_SPECT_DATA.MEGAPRESSOnOffFrames == 0)),...
+                        FS,G_SPECT_DATA.total_frames_per_coil);
+                case {G_UI_COMPONENTS.MEGAPRESSDisplayStatusValues{2},G_UI_COMPONENTS.MEGAPRESSDisplayStatusValues{5}} % ON, ON zero filled
+                    G_SPECT_DATA.signal_proc  = reshape(G_SPECT_DATA.sout(:,find( G_SPECT_DATA.MEGAPRESSOnOffFrames == 1)),...
+                        FS,G_SPECT_DATA.total_frames_per_coil);
+                case {G_UI_COMPONENTS.MEGAPRESSDisplayStatusValues{3},G_UI_COMPONENTS.MEGAPRESSDisplayStatusValues{6}} % DIFF, DIFF zero filled
+                    G_SPECT_DATA.signal_proc  = reshape(G_SPECT_DATA.sout(:,find( G_SPECT_DATA.MEGAPRESSOnOffFrames == 1)) - G_SPECT_DATA.sout(:,find( G_SPECT_DATA.MEGAPRESSOnOffFrames == 0)),...
+                        FS,G_SPECT_DATA.total_frames_per_coil);                 
+            end
+            %%% Zeropad de señal para visualización correcta de espectro
+            %%% jpress con zerofill
+            nzeropad = G_SPECT_DATA.rh_frame_size - size(G_SPECT_DATA.MEGAPRESSCoilData,1);
+            if(nzeropad > 0)
+                sz = size( G_SPECT_DATA.signal_proc );
+                s = zeros (sz + [nzeropad,0,0]);
+                s(1:sz(1),1:sz(2),1:sz(3)) = G_SPECT_DATA.signal_proc;
+                G_SPECT_DATA.signal_proc = s;
+            end
+        end
+    
+        U572_FM_Project_Get_Proc_Spectra_And_Sum;
+        
+        U585_FM_Project_Calculate_Frame_Power;
+    catch e 
+        fprintf('Error %s (L #%d): %s\n',e.stack(1).file,e.stack(1).line,e.message);
+        throw(e);
+    end
+
+           
+ 

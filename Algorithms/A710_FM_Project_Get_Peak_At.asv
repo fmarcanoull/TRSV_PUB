@@ -1,0 +1,88 @@
+% Script: A710_FM_Project_Get_Peak_At
+% Description: Calculates a peak in specified ppm
+% Author: Francisco J. Marcano Serrano
+% Date:   Aug 24,2013
+% Remarks
+% SS: spectrum
+% full_ppm_range: rango completo en ppm, (no invertido)
+% ppmRef: ppm del pico de referencia (agua: 4.7)
+% ppmTarget: ppm del pico a ajustar
+% SR: sampling rate 
+function INW = A710_FM_Project_Get_Peak_At(varargin)
+global G_S0;
+
+INW = [];
+PowFact = 1;
+if(nargin < 5); return; end;
+
+if (nargin > 0)
+    SS = varargin{1};
+end;
+    
+if (nargin > 1)
+    full_ppm_range = varargin{2};
+end;
+    
+if (nargin > 2)
+    ppmRef = varargin{3};    
+end;
+    
+if (nargin > 3)
+    ppmTarget = varargin{4};
+end;
+    
+if (nargin > 4)
+    SR  = varargin{5};
+end;
+    
+if (nargin > 5)    
+    PowFact = varargin{6};
+end
+
+if(length(PowFact) == 1)
+    PowFact = repmat(PowFatc,1,length(ppmTarget));
+end
+
+if(length(PowFact) < length(PowFact))
+
+    
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%% Calculo onda segun envolvente 
+if (size(SS,2) == 1)
+    SS = transp(SS);
+end;
+
+npoints = length(SS);
+Hz_point = SR/npoints;
+full_ppm_range = full_ppm_range(end:-1:1);
+ppm_point = abs(full_ppm_range(1) - full_ppm_range(2));
+ppm_Hz = ppm_point/Hz_point;
+epsil = abs(full_ppm_range(1) - full_ppm_range(2))/2; 
+reference_pos =  find(real(full_ppm_range - ppmRef) < epsil,1,'first');
+
+INW = zeros(length(ppmTarget),size(SS,2));
+for ix = 1:length(ppmTarget)
+    Hz_target = (ppmRef - ppmTarget(ix)) / ppm_Hz;
+    target_pos =  find(real(full_ppm_range - ppmTarget(ix)) < epsil,1,'first');
+    shift_off = reference_pos - target_pos;
+
+    %%% Shifting in frequency domain (Centers peak in 0 Hz)
+    KK = circshift(SS,[0 shift_off]);
+    FKK = ifft(ifftshift(KK));
+
+
+    NW = A703_FM_Project_Wave_Regr(real(FKK),SR,floor(Hz_target));
+    INW(ix,:) = fftshift(fft(NW));
+
+    %%% Zero phase adjust
+    G_S0 = INW(ix,:);
+    fun = 'A707_FM_Project_Zero_Phase_Center_Peak';
+    ph = fminsearch(fun, 0);
+    INW(ix,:) = exp(1i*ph)* INW(ix,:);
+
+    %%% Amplitude adjust
+    INW(ix,:) = INW(ix,:)/max(real(INW(ix,:)));
+    INW(ix,:) = INW(ix,:)*real(SS(target_pos));
+    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+end;
+INW = PowFact*squeeze(INW);

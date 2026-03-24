@@ -1,0 +1,33 @@
+% Script: A803_FM_Project_Get_Estimates
+% Description: Calculo de estimados(picos, linea base, señal reconstruida desde picos)   
+%           "A method for improving quality and temporal resolution of 
+%            short-echo time MRS spectra"
+% Author: Francisco J. Marcano Serrano
+% Date:   Ago 27, 2013
+% Observacion: Si la fid tiene un pico en su cola, significa que el
+% espectro esta invertido en el dominio de la frecuencoa
+function  out = A803_FM_Project_Get_Estimates(s2,ppbl,reconsw)
+    rs2 = real(s2);
+    li = rs2(ppbl.x1:ppbl.x2);
+    [pp,ll] = A801_FM_Project_Find_Local_Max(li,ppbl.npeaks);
+
+    baseline = A802_FM_Project_get_baseline(rs2,1,ppbl.baselinefactor);
+
+   switch reconsw
+       case 'recon'
+        INW = A710_FM_Project_Get_Peak_At(s2(end:-1:1),ppbl.ppm_range,...
+                ppbl.ppm_reference, ppbl.cr(ll),...
+                ppbl.spectral_width);
+        INW = INW(:,end:-1:1);
+        if(size(INW,1) > 1); INW = sum(INW); end;
+
+        out.reconspect = INW;
+        out.reconfid = ifft(ifftshift(INW));
+       otherwise
+        out.reconspect = [];
+        out.reconfid = [];
+   end;
+   out.baseline = baseline;
+   out.peaks = pp;
+   out.peakIx = ll;
+

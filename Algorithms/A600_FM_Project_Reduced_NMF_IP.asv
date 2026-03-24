@@ -1,0 +1,154 @@
+% Function: A600_FM_Project_Reduced_NMF_IP
+% Description: NMF separation.
+% Author: A. Cichocki and R. Zdunek (NMFLAB)
+% Date:   2006
+% Remarks:    nmf_IP algorithm implemented in NMFLAB for Signal 
+%             Processing written by A. Cichocki and R. Zdunek 
+%             Renamed By F. Marcano (apr 09, 2013) to follow dissertation code standards
+
+% NMFLAB for Signal Processing written by A. Cichocki and R. Zdunek 
+% in cooperation with other members of Laboratory for Advanced Brain Signal
+% Processing, BSI, RIKEN, Saitama, JAPAN
+%% Mdif:
+% if ~isempty(NoAlts)
+%     niter_selected = NoAlts;
+% end
+%epsil_normA = 1E-5; % tolerance for alternating
+%norm_A = 10; 
+%     %%%% NoAlts == 0 --> simplification of while conditions
+%     while ( (k <= niter_sample)&&(nr < max_restart)) ...
+%             || ((k <= niter_selected) &&(nr == max_restart)&&(norm_A > epsil_normA)&& isempty(NoAlts)) ...
+%             || ((k <= niter_selected)&&(nr == max_restart)&& (NoAlts > 0)) 
+
+        % no_iter == 1 % inner iterations   %type_alg_X == 9 --> Nonlinear RALS
+       
+        % reg_oper_A == 5 --> PCA-Cov
+        %Cr = cov((Y - A*X)');
+        %[V,~] = eig(Cr);
+        %V = fliplr(V); 
+        %Vr = V(:,1:r); 
+        %Er = Vr'*Cr;
+        %CA = Er*Er'/T; 
+
+        % reg_param_X == 1 --> Zero
+        % alphaA_reg = 0;        
+        % weightA == 1 --> Identity
+        % Identity: W = eye(m)
+        % Multiplicative identity: W = 1 (not the same when is used in addition, in this case it would be equal to ones(m));
+        % no_iter == 1 % inner iterations
+        %%type_alg_A == 3 --> Regularized weighted sparse ALS  (RALS)
+        % Regularized weighted sparse ALS 
+        %% W == identity and alphaA_reg = 0 --> simplification of:  A = max(1E6*eps, (Y*X' - alphaA*W*ones(m,r))*pinv((X*X') + alphaA_reg*CA));  
+        %Ap = A;                    
+        %norm_A = norm(abs(A - Ap),'fro');
+
+function [A,X]=A600_FM_Project_Reduced_NMF_IP(Y,r,Index_norm, A_true, S, mc_on, NoAlts,restart_mc_on,AL,Y_true,type_alg_A, ... 
+type_alg_X, max_restart, no_iter, reg_oper_A, reg_oper_X, reg_param_A, reg_param_X, weightA, weightX, alphaA0, alphaX0, ...
+tauA, tauX, alphaA_reg_const, alphaX_reg_const, alphaA, alphaX, p_norm, window_samples, overlapping_focuss, beta, niter_selected)
+
+A = [];
+X = [];
+% test for negative values in Y
+if min(min(Y)) < 0
+    disp('Some matrix entries are changed from negative to small positive');
+    Y(Y< 0) = eps;
+end
+if min(sum(Y,2)) == 0
+    disp('Not all entries in a row can be zero');
+    return
+end
+
+[m,T]=size(Y);
+niter_sample = 30; % maximum number of iterations for each random sample
+
+if mc_on && ~restart_mc_on
+    max_restart = 0;
+end
+
+%%% UI on
+    try
+        UI = U985_FM_Project_Check_UI;
+    catch e %#ok
+        UI = false;
+    end;
+    if UI
+            ax = U984_FM_Project_GetCurrentPanel;
+            wo = U983_FM_Project_InitProgress(ax);
+            wo = U982_FM_Project_Progress(wo,ax,0,' (Processing)');
+            pause (0.1); 
+    end;
+    
+tic
+% Declaration for A and X
+A=zeros(m,r);
+X=zeros(r,T);
+Ainit = A;
+Xinit = X;
+KL_outer_temp = 0;
+nr = 0;  
+nr_best = -1;
+m_sx = 1:m; r_sx = 1:r; T_sx = 1:T;
+EPSe6 = 1E6*eps; 
+% Regularized weighted sparse ALS 
+while (nr <= max_restart)
+   % Initialize random A and X
+    if ~nr && (~mc_on || restart_mc_on)   
+        Ainit(m_sx',r_sx) = abs(repmat(.1*sin(2*pi*.1*m_sx'),1,r) + repmat(.1*cos(2*pi*.1*r_sx),m,1) + repmat(cos(2*pi*.471*m_sx'),1,r) + repmat(sin(2*pi*.471*r_sx),m,1));
+        Ainit = Ainit/max(Ainit(:));
+        Xinit(r_sx',T_sx) = abs(repmat(.1*sin(2*pi*.1*r_sx'),1,T) + repmat(.1*cos(2*pi*.1*T_sx),r,1) + repmat(cos(2*pi*.471*r_sx'),1,T) + repmat(sin(2*pi*.471*T_sx),r,1));
+        Xinit = Xinit/max(Xinit(:));
+    else
+        Ainit=rand(m,r);
+        Xinit=rand(r,T); 
+    end
+    % Normalization of initial guess
+    Ainit = Ainit*diag(1./sum(Ainit,1));
+    if (nr == max_restart)&&(max_restart > 0)
+       A = A_best;
+       X = X_best;
+    else
+       A = Ainit;
+       X = Xinit;
+    end % initial guess assignment
+    
+    k = 0;
+    while (k <= niter_sample)&&(nr < max_restart)           
+        k = k + 1;      
+        sigma = norm(Y - A*X,'fro')/(r*T);
+        %%%% FM Modificacion 21-Aug- 2013. La siguiente operacion es 2.5 veces mas rapida que usar la funcion max
+        %X = max(1E6*eps,(A'*A + sigma*eye(r))\(A'*Y - sigma*tanh(beta*X))); %%%%% originalmente: X = max(1E6*eps,inv(A'*A + sigma*eye(r))*(A'*Y - sigma*tanh(beta*X)));
+        %A = max(1E6*eps, (Y*X' - alphaA*ones(m,r)) * pinv(X*X'));  
+        X = (A'*A + sigma*eye(r))\(A'*Y - sigma*tanh(beta*X));
+        X(X < EPSe6) = EPSe6;
+        A = (Y*X' - alphaA*ones(m,r)) * pinv(X*X');
+        A(A < EPSe6) = EPSe6;
+        A = A*diag(1./sum(A,1));    
+        
+        if (nr == max_restart)&&(mod(k,50)==0)&& (~mc_on || restart_mc_on)  
+            fprintf(1, 'Restart %d,  %d-th alternating step\n',nr_best+1,k);
+        end
+    end % while (k)
+
+    % Outer KL divergence
+    Z = AL*A*X; 
+    Z_outer = norm(Z,'fro') + eps;
+    %%%% FM Modificacion 21-Aug-2013
+    %%%% KL_outer = sum(sum(Y_true.*log((Y_true + eps)./(Z + eps)) - Y_true + Z))/Z_outer;
+    KL = Y_true.*log((Y_true + eps)./(Z + eps)) - Y_true + Z;
+    KL_outer = sum(KL)/Z_outer;
+    if (nr == 0) || (KL_outer < KL_outer_temp)
+        A_best = A; X_best = X; KL_outer_temp = KL_outer; nr_best = nr;
+    end % multi-conditions
+    nr = nr + 1;
+    if nr <=max_restart
+        fprintf(1, 'Restart %d, Kullback-Leibler divergence = %e\n',	nr, KL_outer);
+        if UI; wo = U982_FM_Project_Progress(wo,ax,ceil(100*(nr/max_restart)),' (Processing)');  pause (0.1); end;
+    end
+end % while (restarts) 
+toc
+if UI
+    wo = U982_FM_Project_Progress(wo,ax,100,' (Processed)');
+    pause(0.1);
+    U987_FM_Project_Delete_Progress(wo);
+    pause(0.1);
+end;

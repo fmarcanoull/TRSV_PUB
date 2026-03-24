@@ -1,0 +1,90 @@
+function A608_FM_Project_Deflation(varargin)
+global G_SPECT_DATA;
+
+ncomponents  = varargin{1};
+discard = varargin{2};
+sw = varargin{3};
+
+switch (sw)
+    case 'direct'
+
+        if ~isempty(discard); 
+            D = zeros(size(G_SPECT_DATA.X));
+            D(discard,:) = 1;
+            G_SPECT_DATA.X = G_SPECT_DATA.X .* D;
+            G_SPECT_DATA.Sx = G_SPECT_DATA.Sx - G_SPECT_DATA.A * G_SPECT_DATA.X;
+        end;
+
+    otherwise
+        if nargin > 3
+            if ~isempty(varargin{4})
+                sz = varargin{4};
+            else
+                sz = size(G_SPECT_DATA.signal_proc); 
+            end;
+        else
+            sz = size(G_SPECT_DATA.signal_proc); 
+        end;
+
+        if nargin > 4
+            den = varargin{5};
+        else
+            den = false;
+        end;
+
+        if nargin > 5
+            sw2 = varargin{6};
+        else
+            sw2 = false;
+        end;
+        %%%%%%%%%%%%%%% Asignacion de componentes deflated a G_SPECT_DATA
+
+        % %%%% Component denoise
+        % dirDec = 'c';         % Direction of decomposition
+        % level  = 1;           % Level of decomposition
+        % wname  = 'sym8';      % Near symmetric wavelet
+        % sz2 = size(G_SPECT_DATA.X);
+        % FT = fftshift(fft(reshape(transp(G_SPECT_DATA.X),[sz(1) sz2(1)*sz2(2)/sz(1)]),[],1),1); %% a mdwtdec, mdwtrec no le valen los tensores, solo matrices 
+        % dec = mdwtdec(dirDec,FT,level,wname);
+        % G_SPECT_DATA.X = transp(reshape(ifft(ifftshift(mswden('den',dec,'sqtwolog','mln'),1),[],1),[sz2(2) sz2(1)]));
+        % %%%%%%%%%%%%%%%%%%%%%%%%%%%
+        if den; A610_FM_Project_Denoise_Components(sw); end;
+
+        A606_FM_Project_Set_Deflated_Components(ncomponents,sw,sz);
+
+
+        if (sw2)
+            %%%%% METODO  DEFLACION POR SUBSTRACCION
+            if ~isempty(discard); 
+                %[FS,residuals] = U636_FM_Project_Smooth_Component([],'components',discard);
+                [~,residuals] = U636_FM_Project_Smooth_Component([],'components',discard);
+                %residuals = 0;
+                D = zeros(size(G_SPECT_DATA.X));
+                D(discard,:) = 1;
+                G_SPECT_DATA.X = G_SPECT_DATA.X .* D;
+                G_SPECT_DATA.Sx = G_SPECT_DATA.Sx - G_SPECT_DATA.A * G_SPECT_DATA.X + residuals;
+                %SS = real(fftshift(fft(mean(transp(squeeze(mean(permute(reshape(transp(G_SPECT_DATA.Sx),[4096 8 158]),[2 1 3])))))))); figure, plot(SS(2100:2500))                
+                %[FS,residuals]=U636_FM_Project_Smooth_Component(3,3,109);
+                % RE = transp(reshape(permute(residuals,[1 3 2]),[4096  8 * 158]));
+                
+            end;
+        else
+            %D = 1;
+            %%%%% METODO CLASICO DEFLACION
+            %D = G_SPECT_DATA.X;
+            if ~isempty(discard)
+                D = ones(size(G_SPECT_DATA.X));
+                D(discard,:) = 0;
+
+                G_SPECT_DATA.X = G_SPECT_DATA.X .* D;
+            end;
+            G_SPECT_DATA.Sx = G_SPECT_DATA.A * G_SPECT_DATA.X;
+            
+                fac = 10^(-log2(sz(1)/4)); 
+                x = linspace(0,1,size(G_SPECT_DATA.X,2)); 
+                kk2 = fftshift(fft(G_SPECT_DATA.A*(G_SPECT_DATA.X.*(1-D)),[],2),2);                
+                kk2 = ifft(ifftshift(csaps(x,kk2,1-fac,x),2),[],2); 
+                kk = G_SPECT_DATA.Sx - kk2;
+                %G_SPECT_DATA.Sx =  kk;
+        end;
+end;

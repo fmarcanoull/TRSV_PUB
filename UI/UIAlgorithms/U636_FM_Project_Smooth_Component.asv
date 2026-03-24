@@ -1,0 +1,129 @@
+function [FS,residuals] = U636_FM_Project_Smooth_Component(varargin)
+global G_SPECT_DATA
+
+%FS = squeeze(G_SPECT_DATA.spectra_component_deflated(:,:,ixc));
+
+    lvl = 3;
+    modo = 'components';
+    discard = [];
+    
+    if (~isempty(varargin{1}))
+            lvl = varargin{1};
+    end;
+    
+    if nargin > 1
+        if ~isempty(varargin{2})
+            modo = varargin{2};
+        end;
+    end;
+    if nargin > 2 
+        if ~isempty(varargin{3})
+            discard = varargin{3};
+        end;
+    end;
+    
+    switch modo
+        case 'doDeflation'
+            sz0 = size(G_SPECT_DATA.signal_proc);
+            residuals = zeros(sz0(1), sz0(2) * sz0(3));
+            D = zeros(size(G_SPECT_DATA.X));
+            if isempty(discard); discard = 1:size(D,1); end;
+            D(discard,:) = 1;
+            X = G_SPECT_DATA.X .* D;
+            A = G_SPECT_DATA.A;
+            components = transp(A * X); % COMPONENTES QUE SE VAN A QUITAR
+        case {'deflated','deflatedfid'}
+            if isempty(discard); discard = 1:size(G_SPECT_DATA.spectra_component_deflated,3); end;
+            components = G_SPECT_DATA.signal_component_deflated(:,:,discard); % npoints x nframes x ncomponents
+        case 'components' 
+            sz0 = size(G_SPECT_DATA.Sx);
+            residuals = zeros(sz0(2),sz0(1));
+            D = zeros(size(G_SPECT_DATA.X));
+            if isempty(discard); discard = 1:size(D,1); end;
+            D(discard,:) = 1;
+            X = G_SPECT_DATA.X .* D;
+            A = G_SPECT_DATA.A;
+            components = transp(A * X); % COMPONENTES QUE SE VAN A QUITAR
+            %%%%%%%%%%% FALTA
+    end;
+   
+    components = fftshift(fft(components,[],1),1);
+
+    
+    wv = 'sym8';
+    nmv = 50; % Limite de procesamiento de la funcion wmulden.
+
+
+    sz = size(components);
+    [xa,xb] = U594_FM_Project_ROI2Points;
+    x1 = max(sz(1) - xb - 25,1);
+    x2 = min(sz(1) - xa + 25,sz(1));
+
+    FS = components;
+
+    N = floor(sz(2)/nmv);
+    R = mod(sz(2),nmv);    
+ 
+    switch modo
+        case 'components' %% out: (ncoils * nframes) x npoints 
+            for ix = 1:N
+                rango = (1+(ix-1)*nmv):(ix*nmv);
+                %FS(x1:x2,rango) = wmulden(squeeze(FS(x1:x2,rango)),lvl,wv, 'kais','kais', 'sqtwolog', 's');
+                FS(x1:x2,rango) = waveletMulDenoise(FS,x1,x2,rango,iz,lvl,wv,npc_app,npc_fin,tptr,sorh);
+            end
+            if (R > 0)
+                LI = max(0,sz(2)-nmv)+1;
+                rango = LI:sz(2);
+                FS(x1:x2,rango) = wmulden(squeeze(FS(x1:x2,rango)),lvl,wv, 'kais','kais', 'sqtwolog', 's');
+            end;
+            residuals(x1:x2,:) = components(x1:x2,:)-squeeze(FS(x1:x2,:));
+            FS = transp(ifft(ifftshift(FS,1),[],1));
+            residuals = transp(ifft(ifftshift(residuals,1),[],1));
+        case {'deflated','deflatedfid'} %% out: npoints x nframes x ncomps
+            for iz = 1: size(FS,3)
+                for ix = 1:N
+                    rango = (1+(ix-1)*nmv):(ix*nmv);
+                    FS(x1:x2,rango,iz) = wmulden(squeeze(FS(x1:x2,rango,iz)),lvl,wv, 'kais','kais', 'sqtwolog', 's');
+                end
+                if (R > 0)
+                    LI = max(0,sz(2)-nmv)+1;
+                    rango = LI:sz(2);
+                    FS(x1:x2,rango,iz) = wmulden(squeeze(FS(x1:x2,rango,iz)),lvl,wv, 'kais','kais', 'sqtwolog', 's');
+                end;
+                residuals(x1:x2,:,iz) = components(x1:x2,:,iz)-squeeze(FS(x1:x2,:,iz));
+            end;
+            switch modo
+                case 'deflatedfid'
+                FS = ifftshift(FS,1);
+                FS = ifft(FS,[],1);
+            end; 
+    end;
+        
+
+%%%% wmulden me está dando un error con la matriz FS cuando tiene más de 13
+%%%% columnas. Estandarizo a 10 columnas y hago el denoising por partes.
+function FSO = waveletMulDenoise3D(FS,x1,x2,rango,iz,lvl,wv,npc_app,npc_fin,tptr,sorh)
+  if length(rango) < 10
+          FSO = wmulden(FS,x1,x2,rango,iz,lvl,wv,npc_app,npc_fin,tptr,sorh);
+  else
+          FSO = wmulden(FS,x1,x2,rango(1:10),iz,lvl,wv,npc_app,npc_fin,tptr,sorh);
+          FSO = [FSO waveletMulDenoise(FS,x1,x2,rango(11:end),iz,lvl,wv,npc_app,npc_fin,tptr,sorh)];
+  end
+end
+
+function FSO = waveletMulDenoise2D(FS,x1,x2,rango,lvl,wv,npc_app,npc_fin,tptr,sorh)
+  if length(rango) < 10
+          FSO = wmulden(squeeze(FS(x1:x2,rango),lvl,wv,npc_app,npc_fin,tptr,sorh);
+  else
+          FSO = wmulden(squeeze(FS(x1:x2,rango(1:10)),lvl,wv,npc_app,npc_fin,tptr,sorh);
+          FSO = [FSO waveletMulDenoise(FS,x1,x2,rango(11:end),iz,lvl,wv,npc_app,npc_fin,tptr,sorh)];
+  end
+end
+%     if nargin > 2
+%         nixf = varargin{3};
+%         residuals = real(components(x1:x2,nixf)-FS(x1:x2,nixf,coil));
+%         figure, subplot(3,1,1), plot(real(components(x1:x2,nixf))), hold on,  plot(real(FS(x1:x2,nixf,coil)),'r'), hold off
+%                 subplot(3,1,2), plot(residuals)
+%                 subplot(3,1,3), hist(residuals,20)
+%         ntest = lillietest(residuals);
+%     end

@@ -1,0 +1,28 @@
+% Script: U670_EvaluateModulation
+% Description: eval string as a time serie  
+%           "A method for improving quality and temporal resolution of 
+%            short-echo time MRS spectra"
+% Author: Francisco J. Marcano Serrano
+% Date:   Dic 20, 2014
+% Remarks:  se evalúa la expresion colocada en el campo de edicion en el intervalo
+%%  [0..1) correspondiente al tiempo normalizado de adquisición del frame
+%% y se asigna en cada columna por igual a todas las bobinas
+function Modulation = U670_EvaluateModulation(x,typ)
+global G_UI_COMPONENTS;
+global G_SPECT_DATA;
+    Modulation = 1;
+    serie = eval(['@(x)(' strtrim(G_UI_COMPONENTS.Adv.MetaModulation) ')']);
+    switch typ
+    case 'coils'
+        se = serie((0:(x(2)-1))/(x(2)-1));
+        if (length(se <= 1)); se = repmat(se,[1 x(2)]); end;
+        Modulation = repmat(se,[x(1) 1 x(3)]);
+    case 'frames' % x(1) = t actual, x(2) = max(t)
+        nframes = size(G_SPECT_DATA.signal_proc,2);        
+        Modulation = serie((x-1)/(nframes-1));    
+    case 'average'    
+        nframes = size(G_SPECT_DATA.signal_proc,2);        
+        Modulation = mean(serie((x-1)/(nframes-1)));            
+    otherwise
+    end;
+end

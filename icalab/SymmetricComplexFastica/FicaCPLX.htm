@@ -1,0 +1,140 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN">
+<!-- saved from url=(0040)http://si.utia.cas.cz/CODE/FicaCPLX.html -->
+<HTML><HEAD><TITLE>Complex improved FastICA</TITLE>
+<META content="text/html; charset=iso-8859-2" http-equiv=Content-Type>
+<META name=GENERATOR content="MSHTML 9.00.8112.16440"></HEAD>
+<BODY>function [W1U,Wsym]=FicaCPLX(X, g, SaddleTest, ini);<BR>%&nbsp; 
+<BR>%&nbsp; complex FastICA separation algorithm with a seddle point 
+test.<BR>%&nbsp; The algorithm proceeds by (1) performing a symmetric complex 
+FastICA,<BR>%&nbsp; (2) saddle point test to reduce probability of side local 
+minima, and<BR>%&nbsp; (3) 1 unit refinement for each separated 
+component.<BR>%<BR>%&nbsp; Inputs:<BR>%&nbsp; =======<BR>%&nbsp; X.....input 
+signal dxN, where N is number of samples <BR>%&nbsp; g.....used nonlinearity: 
+pow3 ... recommended for finite alphabet 
+signals<BR>%&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+hyvar ... proposed by Hyvarinen<BR>%&nbsp; SaddleTest ... the test can be turned 
+off<BR>%&nbsp; ini .......... initialization of the algorithm<BR>%<BR>%&nbsp; 
+Outputs<BR>%&nbsp; =======<BR>%&nbsp; W1U .... estimated de-mixing matrix 
+produced by the one unit refinement<BR>%&nbsp; Wsym ... estimated demixing 
+matrix produced by the symmetric FastICA. <BR>%<BR>%&nbsp; NOTE: The separated 
+components are defined here as S_1U = 
+W1U*X<BR>%&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+S_sym = Wsym*X <BR>%&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; unlike the 
+convention in Bingham &amp; Hyvarinen !!!&nbsp; <BR>%<BR>[dim 
+N]=size(X);<BR>X=X-mean(X,2)*ones(1,N);&nbsp; %&nbsp; removing sample 
+mean<BR>jj=sqrt(-1);<BR>%Default values of parameters<BR>if 
+nargin&lt;4<BR>&nbsp;&nbsp;&nbsp; ini=eye(dim);<BR>end<BR>if 
+nargin&lt;3<BR>&nbsp;&nbsp;&nbsp; SaddleTest=true;<BR>end<BR>if 
+nargin&lt;2<BR>&nbsp;&nbsp;&nbsp; g='pow3';<BR>end<BR>epsilon=0.00001; %Stop 
+criterion<BR>fineepsilon=1e-5; %Stop criterion for 
+post-estimation<BR>repeat=1;<BR>rot2d=[1/sqrt(2) 1/sqrt(2);-1/sqrt(2) 
+1/sqrt(2)];<BR>MaxIt=100; %% Maximum number of FastICA iterations 
+<BR>MaxItAfterSaddleTest=30; %%Maximum number of iterations after a saddle point 
+was indicated<BR>FicaMaxIt=50; %%Maximum number of improving 
+iterations<BR>min_correlation=0.8; %additive noise...0.75, noise free... 0.95, 
+turn off (unstable)...0<BR>%<BR>C = cov(X');<BR>CC = C^(-1/2);<BR>Z = 
+CC*X;<BR>%CC=eye(2);<BR>%FastICA<BR>W=ini;<BR>W_before_decor=W;<BR>W=W*real(inv(W'*W)^(1/2));<BR>Wold=zeros(dim,dim);<BR>crit=zeros(1,dim);<BR>NumIt=0;<BR>%%% 
+Symmetric approach<BR>while repeat<BR>while (1-min(crit)&gt;epsilon &amp;&amp; 
+NumIt&lt;MaxIt)% &amp;&amp; sum(double(changed&gt;10))&lt;2)<BR>&nbsp;&nbsp; 
+Wold=W;<BR>&nbsp;&nbsp; switch g<BR>&nbsp;&nbsp;&nbsp; case 
+'pow3'<BR>&nbsp;&nbsp;&nbsp;&nbsp; 
+W=(Z*((Z'*W).^2.*conj(Z'*W)))/N-2*W;<BR>&nbsp;&nbsp;&nbsp; case 
+'hyvar'<BR>&nbsp;&nbsp;&nbsp; % 
+W=(Z*((Z'*W).^2.*conj(Z'*W)))/N-2*W;<BR>&nbsp;&nbsp;&nbsp;&nbsp; 
+Z1=W'*Z;<BR>&nbsp;&nbsp;&nbsp;&nbsp; 
+g1=1./(1+abs(Z).^2);<BR>&nbsp;&nbsp;&nbsp;&nbsp; 
+p1=Z*(conj(Z1.*g1)')/N;<BR>&nbsp;&nbsp;&nbsp;&nbsp; 
+p2=mean(g1-(abs(Z1).^2).*(g1.^2),2);<BR>&nbsp;&nbsp;&nbsp;&nbsp; 
+W=p1-W.*(ones(dim,1)*conj(p2'));&nbsp;&nbsp; <BR>&nbsp;&nbsp; end<BR>&nbsp; % 
+W_before_decor=W;<BR>&nbsp;&nbsp; W=W*(W'*W)^(-1/2);<BR>&nbsp;&nbsp; 
+crit=sum(abs(W.*Wold));<BR>&nbsp;&nbsp; NumIt=NumIt+1;&nbsp; <BR>end %while 
+iteration<BR>fprintf('FicaCPLX: NumIt= 
+%d\n',NumIt);<BR>repeat=0;<BR>%%%<BR>%%%&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; doing dim 
+of 2-dimensional real-valued FastICA to<BR>%%%&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+separate real and imaginary parts in each component<BR>%%%<BR>for 
+i=1:dim;<BR>&nbsp;&nbsp;&nbsp; 
+W(:,i)=rotuj(W(:,i),Z);<BR>end&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+<BR>%%%%&nbsp; NOW, TEST OF SADDLE POINTS<BR>if SaddleTest<BR>&nbsp; 
+SaddleTest=false; %%The SaddleTest may be done only one times<BR>&nbsp; 
+u=Z'*W;<BR>&nbsp; table1=(mean((abs(u).^2).^2)-2).^2;<BR>&nbsp; 
+rotated=zeros(1,dim);<BR>&nbsp; checked=1:dim; <BR>&nbsp; for 
+i=checked<BR>&nbsp;&nbsp;&nbsp; for 
+j=checked(checked&gt;i)<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; if (~rotated(i) 
+&amp;&amp; ~rotated(j))<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; h=[u(:,i) 
+u(:,j)]*rot2d;<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+ctrl=sum((mean((abs(h).^2).^2)-2).^2);&nbsp; 
+<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; if 
+ctrl&gt;table1(i)+table1(j)<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+%bad extrem 
+indicated<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+rotated(i)=1;rotated(j)=1; %do not test the rotated signals 
+anymore<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+repeat=1;<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+W(:,[i j])=W(:,[i j])*rot2d;&nbsp;&nbsp; 
+<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+W(:,i)=rotuj(W(:,i),Z);<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+W(:,j)=rotuj(W(:,j),Z);<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+crit=zeros(1,dim);<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+repeat=1; <BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+end<BR>&nbsp;&nbsp;&nbsp; end&nbsp; % of if rotated<BR>&nbsp;&nbsp;&nbsp; 
+end&nbsp; % of j checked<BR>&nbsp; end&nbsp;&nbsp;&nbsp; % of i 
+checked<BR>end&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; % of 
+SaddleTest<BR>end&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; % of 
+repeat<BR>Wsym=W;<BR>%%%&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+NOW, CONTINUE TO COMPUTE 1FICA&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <BR>for 
+i=1:dim<BR>&nbsp;w=Wsym(:,i);<BR>&nbsp;w=w/norm(w);<BR>&nbsp;winit=w;<BR>&nbsp;wold=zeros(dim,1);<BR>&nbsp;NumIt=0;<BR>&nbsp;while 
+(abs(w'*wold)&lt;1-epsilon &amp; NumIt&lt;FicaMaxIt &amp; 
+abs(w'*winit)&gt;min_correlation)<BR>&nbsp;&nbsp;&nbsp; 
+wold=w;<BR>&nbsp;&nbsp;&nbsp; z=w'*Z;<BR>&nbsp;&nbsp;&nbsp; switch 
+g<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; case 
+'pow3'<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+g2=abs(z).^2;<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+p1=Z*((conj(z).*g2).')/N;<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+p2=2;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; % 
+p2=2*mean(g2);&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+case 'hyvar'<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+g2=1./(1+abs(z).^2);<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+p1=Z*((conj(z).*g2).')/N;<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+p2=mean(g2+(abs(z).^2).*(-g2.^2));&nbsp; <BR>&nbsp;&nbsp;&nbsp; end&nbsp; 
+<BR>&nbsp;&nbsp;&nbsp; w=p1-w*p2;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+<BR>&nbsp;&nbsp;&nbsp; w=w/norm(w);<BR>&nbsp;&nbsp;&nbsp; 
+NumIt=NumIt+1;<BR>&nbsp;end<BR>&nbsp;if abs(w'*winit)&gt;min_correlation 
+<BR>&nbsp;&nbsp;&nbsp; W1U(:,i)=w;<BR>&nbsp;else<BR>&nbsp;&nbsp;&nbsp; 
+W1U(:,i)=winit;<BR>&nbsp;end&nbsp;&nbsp; 
+<BR>end<BR>Wsym=(CC*Wsym)';<BR>W1U=(CC*W1U)';<BR><BR>%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
+function rotuj - real FastICA for 2 signals<BR>function w=rotuj(w,Z)<BR>%<BR>% 
+finds such a complex multiplication factor such that the real and imaginary<BR>% 
+parts of w'*Z are as independent as possible (here the independence is measured 
+by the kurtosis<BR>% criterion)<BR>%<BR>&nbsp; [dim,N]=size(Z);<BR>&nbsp; 
+jj=sqrt(-1);<BR>&nbsp; epsilon=0.0001; %Stop criterion<BR>&nbsp; 
+repeat=1;<BR>&nbsp; rot2d=[1/sqrt(2) 1/sqrt(2);-1/sqrt(2) 1/sqrt(2)];<BR>&nbsp; 
+MaxIt=100; %% Maximum number of FastICA iterations <BR>&nbsp; 
+xcompl=w'*Z;<BR>&nbsp; X2=[real(xcompl); imag(xcompl)];<BR>&nbsp; 
+C2=X2*X2'/N;<BR>&nbsp; CC2=C2^(-1/2);<BR>&nbsp; Z2=CC2*X2;<BR>&nbsp; 
+W2=eye(2);<BR>&nbsp; crit2=zeros(1,dim); NumIt2=0;<BR>&nbsp; while repeat&nbsp; 
+%% performing two-dimensional symmetric FastICA<BR>&nbsp;&nbsp;&nbsp; while 
+(1-min(crit2)&gt;epsilon &amp;&amp; 
+NumIt2&lt;MaxIt)<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+Wold2=W2;<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+W2=(Z2*((Z2'*W2).^ 
+3))/N-3*W2;<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+W2=W2*(W2'*W2)^(-1/2);<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+crit2=sum(abs((W2.*Wold2)));<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+NumIt2=NumIt2+1;<BR>&nbsp;&nbsp;&nbsp; end<BR>&nbsp;&nbsp;&nbsp; 
+repeat=0;<BR>&nbsp;&nbsp;&nbsp; u=Z2'*W2;&nbsp; %%% now, do the test of saddle 
+points<BR>&nbsp;&nbsp;&nbsp; 
+table1=(mean((u.^2).^2)-3).^2;<BR>&nbsp;&nbsp;&nbsp; 
+u=u*rot2d;<BR>&nbsp;&nbsp;&nbsp; 
+table2=(mean((u.^2).^2)-3).^2;<BR>&nbsp;&nbsp;&nbsp; if 
+sum(table2)&gt;sum(table1)<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+W2=W2*rot2d;<BR>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+repeat=1;<BR>&nbsp;&nbsp;&nbsp; end<BR>&nbsp; end&nbsp; % of 
+repeat&nbsp;&nbsp;&nbsp;&nbsp; <BR>&nbsp; Wsymm2=W2*CC2;<BR>&nbsp; 
+RW1=real(w)*Wsymm2(1,1)+imag(w)*Wsymm2(1,2);<BR>&nbsp; 
+RW2=real(w)*Wsymm2(2,1)+imag(w)*Wsymm2(2,2);<BR>&nbsp; w=RW1+jj*RW2;<BR>&nbsp; 
+w=w/norm(w);<BR><BR><MAXIT sum(double(changed="" &="" )=""><FICAMAXIT &="" 
+abs(w?*winit=""><MAXIT )="" sum(table2="" if="" table2="(mean((u.^2).^2)-3).^2;" 
+u="Z2'*W2;" table1="(mean((u.^2).^2)-3).^2;" points="" saddle="" of="" test="" 
+the="" do="" now="" %="" repeat="0;" end="" numit2="NumIt2+1;" 
+crit2="sum(abs((W2.*Wold2)));" w2="(Z2*((Z2'*W2).^" n-3*w2="" 3)) 
+wold2="W2;"></MAXIT></FICAMAXIT></MAXIT></BODY></HTML>

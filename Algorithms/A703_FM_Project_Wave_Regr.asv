@@ -1,0 +1,35 @@
+function NW = A703_FM_Project_Wave_Regr(varargin)
+
+NW = [];
+if (nargin) < 3; return; end;
+
+ILG = varargin{1};
+SR = varargin{2};
+f = varargin{3};
+
+
+LE = length(ILG);                     
+L = 0:(LE-1); 
+
+
+%% Freq. AXIS
+t = A703_FM_Project_Axis(LE,SR);
+
+%calculo envolvente onda
+analy=hilbert(real(ILG)); 
+env=abs(analy);
+
+
+%Calculo regresion exponencial
+global G_X G_Y;
+G_X = L(1:LE*.75)';
+G_Y = env(G_X+1)' ;
+fun = 'A702_FM_Project_exp_regr';
+c = 0.1*fminsearch(fun, [1 1]);
+yreg = c(1) * exp(-c(2) * L);
+
+%% NUEVA ONDA
+NW = yreg .* exp(1i*2*pi*f*t); 
+
+    
+

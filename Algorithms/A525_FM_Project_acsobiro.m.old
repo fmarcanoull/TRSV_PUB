@@ -1,0 +1,330 @@
+function [H,DxOrig,best_n] = A525_FM_Project_acsobiro(X,n,p,dVDM)
+%function [H,S,D]=A525_FM_Project_acsobiro(X,n,p)
+% Program implemented and improved by A. Cichocki
+% on basis of the classical SOBI algorithm of Belouchrani.
+% Attention for noisy data you should take at least 
+% 100 the time-delayed covariance matrices.
+% Robust Second Order Blind Identification SOBI-RO
+% (c) 
+% This function was created on the basis of publications 
+% of Belouchrani et al., F. Cardoso et al.,
+% A. Belouchrani - A. Cichocki, S. Choi - A. Cichocki, 
+% S. Cruces, A. Cichocki- S. Amari and P. Georgiev-A. Cichocki.
+%
+% Currently used in Project:
+%  "A method for improving quality and temporal resolution of 
+%            short-echo time MRS spectra"
+%   Francisco J. Marcano Serrano
+%   Sep 13, 2013
+%%%%% returns mixing matrix H only 
+%
+%**************************************************
+% Blind identification by joint diagonalization   *
+% of the time-delayed covariance matrices.        *
+%                                      *
+% ------------------------------------------------*
+% THIS CODE ASSUMES TEMPORALLY CORRELATED SIGNALS *
+%                                                 * 
+%**************************************************
+%
+% [H,S]=acsobiro(X,n,p) produces a mixing matrix H of dimension [n by m] 
+% and a source signals matrix S of dimension [n by  N] or [m by N]. 
+% Note: 
+% > X: Data matrix X of dimension m by N representing sensor (observed) signals,
+% > m: sensor number,
+% > n: source number by default m=n,
+% > N: sample number,
+% > p: number of the time delay covriance matrices to be diagonalized by default p=100.
+% > VD: TRSV VDM Index (Chapter 5) FMARCANO Aug 2014-08-12
+%
+% REFERENCES:
+%  A. Belouchrani, K. Abed-Meraim, J.-F. Cardoso, and E. Moulines, ``Second-order
+%  blind separation of temporally correlated sources,'' in Proc. Int. Conf. on
+%  Digital Sig. Proc., (Cyprus), pp. 346--351, 1993.
+%
+%  A. Belouchrani, and A. Cichocki, 
+%  Robust whitening procedure in blind source separation context, 
+%  Electronics Letters, Vol. 36, No. 24, 2000, pp. 2050-2053.
+%  
+%  A. Cichocki and S. Amari, 
+%  Adaptive Blind Signal and Image Processing, Wiley,  2002.
+%
+ [m,N]=size(X);
+
+
+if nargin==1,
+   n=m; 
+   p=100; % The number of the time delayed covariance matrices to be diagonalized 
+end;
+if nargin==2,
+   p=100 ; 
+end; 
+
+if nargin < 4
+    dVDM = 4e-6;
+end;
+
+
+
+X=X-(mean(X')'*ones(1,N)); %Removing  mean value
+
+% %% Robust Whitening. F.Marcano segun paper de Belouchrani y Cichocki
+% %% NOTA 2014-04-12: Funciona mejor el original
+% % tic
+% % K = 1;
+% % K1 = K + 1;
+% % RRXX=[]; 
+% % FF = [];
+% % ix = 0;
+% % for k=2:K1; 
+% %      ix = ix + 1;
+% %      RRXX(:,:,ix)=X(:,1:N-k+1)*X(:,k:N)'/(N-k+1); % step 1
+% % end;
+% % [UU,~,~]=svd(squeeze(RRXX(:,:,ix)));
+% % for k=1:K; 
+% %      FF(:,:,k) = UU'*RRXX(:,:,k)*UU;            % step 2
+% % end;
+% % alph = ones(1,ix);                           % step 3; any alph
+% % cntn = 1;
+% % F = 0;
+% % eps=1/sqrt(N)/100; 
+% % while cntn
+% %      for k = 1:K
+% %          F = F + alph(k)*squeeze(FF(:,:,k));
+% %      end;
+% %      [VV,EE]=eig(F);
+% %      DE = diag(EE); 
+% %      if all(DE>eps) % F is not definite positive
+% %          [~,Eix] = min(DE);
+% %          u = VV(:,Eix);
+% %          d = [];
+% %          for k = 1:K
+% %              d = [d u'*FF(:,:,k)*u];
+% %          end;
+% %          d = d /norm(d);
+% %          alph = alph + d;
+% %      else
+% %          cntn = 0;
+% %      end;
+% % end;
+% % C = 0;
+% % for k = 1:K
+% %      C = C + alph(k)*squeeze(RRXX(:,:,k));
+% % end;
+% % toc
+% % Rxx = C;
+% % clear C RRXX F alph U VV EE DE d 
+% %%%%% Fin Robust Whitening
+
+% %%Rxx=(X(:,1:N-1)*X(:,2:N)')/(N-1); %Estimation of sample covariance matrix 
+
+% %Estimation of sample covariance matrix. Choi 2000. FM MODIFICACION 2014-06-03
+% %Original:
+% %Rxx=(X(:,2:N)*X(:,1:N-1)')/(N-1); %Estimation of sample covariance matrix. FM MODIFICACION 2014-04-30 
+% N2 = floor(N/2);
+% N2R = N - N2;
+% %Rxx=(1/2)*( (X(:,2:N2)*X(:,1:N2-1)')/(N2-1) + (X(:,(N2+2):N)*X(:,(N2+1):(N-1))')/(N2R-1));
+% 
+% %%% FM Modificación 2015-01-13: Mejora el desempeño del algoritmo en la
+% %%% identificación de cambios
+% %Rxx=(1/2)*( (X(:,2:N2)*X(:,1:N2-1)')/(N2-1) + (X(:,(N2+2):N)*X(:,(N2+1):(N-1))')/(N2R-1));
+% %Rxx=corrcoef(X'); % (1/2)*( (X(:,2:N2)*X(:,1:N2-1)')/(N2-1) + (X(:,(N2+2):N)*X(:,(N2+1):(N-1))')/(N2R-1));
+
+
+%XX = X .* repmat(exp(-linspace(0,1,4096).^8),[size(X,1),1]);
+%Rxx=cov(XX');
+Rxx=cov(X');
+
+%%% FM MODIFICACION 2015-01-27:
+mRxx = min(abs(Rxx(:)));
+Rxx = Rxx - mRxx;
+MRxx = max(abs(Rxx(:)));
+Rxx = Rxx / MRxx;
+Rxx = Rxx .* (1-eye(size(Rxx))) + eye(size(Rxx));
+%%% FIN FM MODIFICACION
+
+% %for the time delay p=1 in order to reduce influence of a white noise.
+% %
+[Ux,Dx,Vx]=svd(Rxx); % funciona mucho mejor con svd
+%[Ux,Dx]=eig(Rxx); %Ux no esunitaria con esta funcion
+ Dx=diag(Dx); %% Ya vienen ordenados
+ DxOrig = Dx;
+ 
+ %%% FM MODIFICACION 2014-08-12. 
+%      DD = DxOrig - min(DxOrig);
+%      sumD = sum(DD(2:end).^2); % No toma en cuenta el primer componente principal (enorme)
+%      ss = 0;
+%      for iy = 2:length(DD); 
+%          ss = ss+DD(iy).^2; 
+%          df(iy) = sqrt(ss/sumD); 
+%      end;
+%      ddf = [nan nan diff(df)];
+%      best_n = find(ddf < dVDM,1,'first');
+%      
+    
+ %%% FM MODIFICACION 2014-08-21. Criterio de información de Akaike (1985 -
+ %%% Wax - Detection of Signals by Information Theoretic Criteria)
+     kk = [];
+     for ix = 1:(m-1); kk(ix) = -2*m*(m-ix)*log((prod(Dx(ix:end).^(1/(m-ix))))/((1/(m-ix))*sum(Dx(ix:end))))+2*ix*(2*m-ix); end;
+     best_n = find(kk==min(kk));
+
+
+ 
+% % n=11;
+%% Si Dx = autovalores izquierdos de Rxx * Rxx' y Ux = autovectores izquierdos de Rxx * Rxx', 1:n ---> trabajar solo con
+%% n componentes principales (autovalores más grandes). No habría grados de libertad para componentes
+%% con autovalores pequeños --> se suavizan las variaciones de los frames
+ if n<m, % under assumption of additive white noise and
+        %when the number of sources are known or can a priori estimated
+  Dx=Dx- mean(Dx(n+1:m)); % SOBI 1993 Belouchrani
+ % Q= diag((sqrt(1./Dx(1:n))))*Ux(:,1:n)'; % 
+ % DATA WHITENING  TRANSFORMATION Q, si se usa eig
+ % 
+ % 
+ Q= diag(1./Dx(1:n))*Vx(:,1:n)'; % DATA WHITENING TRANSFORMATION Q, svd, diag(1/Dx) = pinv(Dx) 
+else    % under assumption of no additive noise and when the 
+        % number of sources is unknown
+   n=max(find(Dx>1e-99)); %Detection the number of sources (NO MAS FUENTES QUE OBSERVACIONES)
+ %Q= diag((sqrt(1./Dx(1:n))))*Ux(:,1:n)';% DATA WHITENING TRANSFORMATION Q
+ %(eig version)
+ Q= diag(1./Dx(1:n))*Vx(:,1:n)'; % DATA WHITENING TRANSFORMATION Q, svd, diag(1/Dx) = pinv(Dx) 
+end;
+
+
+U=eye(n);
+
+if p > 0
+    Xb=Q*X; % prewhitened data
+    % Estimation of the time delayed covariance matrices:
+    k=1;
+    pn=p*n; 
+    for u=1:n:pn, k=k+1; Rxp=Xb(:,k:N)*Xb(:,1:N-k+1)'/(N-k+1);
+        M(:,u:u+n-1)=norm(Rxp,'fro')*Rxp; 
+    end;
+    % Approximate joint diagonalization:
+    eps1=1/sqrt(N)/100; 
+    encore=1; 
+    while encore
+     encore=0;
+     for p=1:n-1,
+      for q=p+1:n,
+       % Givens rotations:
+       g=[ M(p,p:n:pn)-M(q,q:n:pn)  ;
+           M(p,q:n:pn)+M(q,p:n:pn)  ;
+           1i*(M(q,p:n:pn)-M(p,q:n:pn))];               % i*(M(q,p:n:pn)-M(p,q:n:pn))];
+
+       g(isnan(g)) = 0;
+
+       [Ucp,D] = eig(real(g*g'));                      % NOTA FMARCANO: TENDRIA QUE SER IGUAL QUE svd(g)
+       %[Ucp,D,~] = svd(g);                              % NOTA FMARCANO: TENDRIA QUE SER IGUAL QUE svd(g). PROBEMOS SIN real()
+       [~,K]=sort(diag(D));                             %[la,K]=sort(diag(D));
+       angles=Ucp(:,K(3));
+       angles=sign(angles(1))*angles;
+       c=sqrt(0.5+angles(1)/2);
+       sr=0.5*(angles(2)-1i*angles(3))/c;               % sr=0.5*(angles(2)-j*angles(3))/c;
+                                                        %asr = abs(sr)>eps ;
+       sc=conj(sr);  
+                                                        % encore=encore | asr ;
+                                                        % if asr                                           
+       if abs(sr)>eps1                                   % Update of the M and U matrices:
+         encore = 1;  
+
+         colp=M(:,p:n:pn);                              % No sustituir colp colq por temporal temp
+         colq=M(:,q:n:pn);                              % si n == 2 y q --> p+2
+         M(:,p:n:pn)=c*colp+sr*colq;                    % M(:,p:n:pn) afecta de borde a M(:,q::n:pn)  
+         M(:,q:n:pn)=c*colq-sc*colp;                    % <-- haciendo que esta linea varie
+
+         temp=M(p,:);                                   %rowp=M(p,:); rowq=M(q,:);
+         M(p,:)=c*M(p,:)+sc*M(q,:);                     %M(p,:)=c*rowp+sc*rowq;
+         M(q,:)=c*M(q,:)-sr*temp;                       %M(q,:)=c*rowq-sr*rowp;
+
+         temp=U(:,p);
+         U(:,p)=c*U(:,p)+sr*U(:,q);
+         U(:,q)=c*U(:,q)-sc*temp;
+       end  %% if
+      end  %% q loop
+     end  %% p loop
+    end  %% while
+    % Estimation of the mixing matrix H and the sources S:
+end;
+    
+H= pinv(Q)*U(1:n,1:n); 
+
+
+
+%S=[];
+%
+%W=U(1:n,1:n)'*Q; S= W*X;
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% [m,N]=size(X);
+% if nargin==1,
+%  n=m; % source detection 
+% %
+%  p=100; % number of correlation matrices to be diagonalized 
+%  end;
+% if nargin==2,
+%  p=100 ; % number of correlation matrices to be diagonalized
+% end; 
+% pm=p*m; % for convenience
+% 
+% X=X-(mean(X')'*ones(1,N)); %removing  mean value
+%  Rx=(X(:,1:N-1)*X(:,2:N)')/(N-1);
+%   %Rx=X*X'/N;
+%   %[U,D,V]=svd(Rx+eye(m));
+%   %D=diag(D)-1; 
+%   %n=max(find(D>1e-99));
+%   %sigma=(1e-99)*min(D);
+%   %BL=(U(:,1:n)*diag(real(sqrt(1./(D(1:n)+sigma./D(1:n))))))'; 
+%   %IBL=pinv(BL);
+% %%%% whitening
+% % Rx=(X*X')/N;
+% if m<n, %assumes white noise
+%   [U,D]=eig(Rx); [puiss,k]=sort(diag(D));
+%   ibl= sqrt(puiss(n-m+1:n)-mean(puiss(1:n-m)));
+%  bl = ones(m,1) ./ ibl ;
+%   Q=diag(bl)*U(1:n,k(n-m+1:n))';
+%   IQ=U(1:n,k(n-m+1:n))*diag(ibl);
+% else    %assumes no noise
+%    IQ=sqrtm(Rx);
+%    Q=inv(IQ);
+% end;
+% X=Q*X;
+% 
+% %%%correlation matrices estimation
+% k=1;
+% for u=1:m:pm, k=k+1; Rxp=X(:,k:N)*X(:,1:N-k+1)'/(N-k+1);
+%     M(:,u:u+m-1)=norm(Rxp,'fro')*Rxp; 
+% end;
+% %%%joint diagonalization
+% seuil=1/sqrt(N)/100; encore=1; V=eye(m);
+% while encore, encore=0;
+%  for p=1:m-1,
+%   for q=p+1:m,
+%    %%% Givens rotations
+%    g=[   M(p,p:m:pm)-M(q,q:m:pm)  ;
+%          M(p,q:m:pm)+M(q,p:m:pm)  ;
+%       i*(M(q,p:m:pm)-M(p,q:m:pm)) ];
+%    [vcp,D] = eig(real(g*g')); [la,K]=sort(diag(D));
+%    angles=vcp(:,K(3));angles=sign(angles(1))*angles;
+%    c=sqrt(0.5+angles(1)/2);
+%    sr=0.5*(angles(2)-j*angles(3))/c; sc=conj(sr);
+%    oui = abs(sr)>seuil ;
+%    encore=encore | oui ;
+%    if oui , %%%updMte of the M and V matrices 
+%     colp=M(:,p:m:pm);colq=M(:,q:m:pm);
+%     M(:,p:m:pm)=c*colp+sr*colq;M(:,q:m:pm)=c*colq-sc*colp;
+%     rowp=M(p,:);rowq=M(q,:);
+%     M(p,:)=c*rowp+sc*rowq;M(q,:)=c*rowq-sr*rowp;
+%     temp=V(:,p);
+%     V(:,p)=c*V(:,p)+sr*V(:,q);V(:,q)=c*V(:,q)-sc*temp;
+%    end%% if
+%   end%% q loop
+%  end%% p loop
+% end%% while
+% %%%estimation of the mixing matrix H and separating matrix W
+% H=IQ*V; %H= pinv(Q)*V; W=V'*Q
+% %W=V'*Q; % estimating separating matrix
+% 
+% S=[];
+

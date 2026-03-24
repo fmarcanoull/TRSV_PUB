@@ -1,0 +1,17 @@
+    function rcfs = A621_FM_Project_mwpfilt(x,wname,level,freqlist,Fs,thr,entr,sw,ch)
+        mx = mean(x);    
+        x = x -  repmat(mx,size(x,1),1);
+        x = real(x);
+
+        rcfs = [];
+
+        clc
+        tic
+        for ix = 1:size(x,2)
+            rcfs(:,ix) = A620_FM_Project_wpfilt(x(:,ix),wname,level,freqlist,Fs,thr,entr,sw,ch);
+        end;
+        toc
+
+        rcfs = rcfs + repmat(mx,size(x,1),1);
+        rcfs = transp(rcfs);
+
